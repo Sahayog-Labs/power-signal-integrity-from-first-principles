@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15. The PDN Problem & Target Impedance — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="15-pdn-target-impedance.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>15. The PDN Problem &amp; Target Impedance</h1>
+    <p class="subtitle">Turn "keep the rail quiet" into one number — a target impedance mask — and learn why chasing that number is the entire job of a power-integrity engineer.</p>
+
+    <h2>The PDN's one job</h2>
+    <p>Every rail in a system — 12 V input, 1.8 V I/O, 0.9 V GPU core — is fed by a <b>power distribution network (PDN)</b>: the chain of voltage regulator, bulk capacitors, board planes, package, and on-die grid that carries charge from the VRM to the transistors that actually consume it. The transistors don't draw a steady current; they switch, and modern logic switches in the billions of gates at once, in bursts synchronized to a clock edge. Every time that current changes, Ohm's law is unforgiving:</p>
+    <p>$$\Delta V = Z_{PDN}(f)\cdot I(f)$$</p>
+    <p>Any impedance between the VRM and the transistor — a trace's resistance, a via's inductance, a capacitor's own parasitics — turns a changing current into a voltage wobble on the rail. If that wobble gets too big, logic misbehaves, timing margins evaporate (page 11's rail-noise-to-jitter link), or the chip simply doesn't meet its data sheet. So the PDN's entire mandate reduces to one sentence:</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+    Keep the magnitude of the PDN's impedance, $|Z_{PDN}(f)|$, below some ceiling across every frequency the load current actually excites — from DC up through hundreds of MHz (sometimes GHz) for a modern digital load. That ceiling is the <b>target impedance</b>, and holding the whole curve under it, flat, is called "meeting the target impedance mask."</div>
+
+    <p>This reframes power integrity as a frequency-domain impedance-shaping problem, exactly like the reflection and loss problems you solved for signals in Part II. The difference is the source: instead of one aggressor edge on one net, the "signal" here is the aggregate switching current of an entire chip, and the "line" is a three-dimensional mesh of copper, vias, and silicon. But the physics — $V=IZ$, resonance, impedance vs frequency — is identical. That's why PI reuses everything you already built in Parts I–III.</p>
+
+    <h2>Deriving target impedance</h2>
+    <p>Start from the two numbers any spec sheet gives you: how much ripple the rail is allowed (a percentage of its nominal voltage), and how big a current step the load can throw at the PDN. The target impedance is simply the voltage budget divided by the current step:</p>
+
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — target impedance</span>
+    $$Z_{target} = \frac{\Delta V}{I_{transient}}, \qquad \Delta V = \text{ripple\%} \times V_{dd}$$
+    A common convention (conservative but standard) takes $I_{transient}$ as roughly <b>half of $I_{max}$</b> — the reasoning being that a fully synchronized transition of the entire chip's current from 0 to 100% (or vice-versa) in one clock edge is a worst-case bound, and many designers de-rate it; others use the full swing for extra margin. Always state which convention you're using — it changes the number by 2×.</div>
+
+    <p>Ripple budgets are typically <b>~5%</b> of the nominal rail voltage, split between static (DC-IR) and dynamic (AC/transient) allowances — DC-IR alone is usually held to <b>~3% of the rail</b> on its own (more on that split in page 18). $I_{transient}$ should represent the fastest, largest current swing the load can realistically produce — not the long-term average, which the VRM handles fine, but the edge that outruns the VRM's control loop (page 19).</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — a legacy digital rail</span>
+    A 3.3 V rail with a 5% ripple budget and a 10 A worst-case transient (full-current convention):
+    $$\Delta V = 0.05\times3.3\text{ V} = 165\text{ mV}, \qquad Z_{target}=\frac{165\text{ mV}}{10\text{ A}}=16.5\text{ m}\Omega$$
+    If instead you used the half-current convention ($I_{transient}=5$ A), $Z_{target}$ doubles to 33 mΩ. Tens of milliohms is a comfortable, easily-met target for a 1990s-2000s digital rail — hence the "myth" (page 16) that a handful of leaded caps was always enough.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — an Nvidia-class GPU core rail</span>
+    Now do the same arithmetic at AI-accelerator scale: a 0.9 V core rail, 5% ripple, and a transient current of 500 A (roughly half of an ~1000 A B200-class core draw):
+    $$\Delta V = 0.05\times0.9\text{ V}=45\text{ mV}, \qquad Z_{target}=\frac{45\text{ mV}}{500\text{ A}}=0.09\text{ m}\Omega = 90\ \mu\Omega$$
+    That's <b>sub-milliohm</b> — a hundred-to-a-thousand-fold tighter target than the legacy example, purely because $I$ grew from 10 A to hundreds of amps while $V$ shrank. This single calculation is why AI power delivery is now a first-class engineering discipline rather than an afterthought: real GPU specs call for <b>&lt;0.1–0.2 mΩ flat from DC to ~100 MHz</b>, and every downstream page in this Part is about how you actually build a PDN that hits that number.</div>
+
+    <h2>Typical target-impedance values</h2>
+    <p>Seeing the numbers side by side makes the trend obvious — it isn't that modern chips are "harder to design," it's that current has grown by two to three orders of magnitude while voltage has shrunk by a factor of five to ten:</p>
+    <table>
+      <thead><tr><th>Application</th><th>Rail</th><th>Typical $Z_{target}$</th><th>Bandwidth needed</th></tr></thead>
+      <tbody>
+        <tr><td>Legacy digital logic</td><td>3.3–5 V</td><td>tens of mΩ</td><td>up to ~50 MHz</td></tr>
+        <tr><td>FPGA / SoC core</td><td>0.8–1.2 V</td><td>~10 mΩ</td><td>up to ~500 MHz</td></tr>
+        <tr><td>AI GPU core (Nvidia-class)</td><td>0.85–0.9 V</td><td>&lt;0.1–0.2 mΩ</td><td>DC – ~100 MHz</td></tr>
+        <tr><td>HBM VDDQ</td><td>~1.1 V</td><td>ripple target &lt;5 mV</td><td>DC – GHz-adjacent</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Rail noise is also a jitter problem</h2>
+    <p>The $\Delta V$ budget you just derived isn't only about logic thresholds — it feeds directly back into Part III. A rail's residual noise modulates the driver's switching instant with a sensitivity often quoted as <b>10–100 ps of jitter per mV of rail noise</b> (high-precision clocking can be as sensitive as ~1 ps/mV). So every millivolt you fail to suppress on the PDN doesn't just risk a logic glitch — it shows up as periodic jitter (PJ) closing a SerDes eye two chapters away (page 11). This is the concrete bridge between PI and SI: the PI engineer's impedance curve is an input to the SI engineer's jitter budget.</p>
+
+    <h2>Sandler's critique: a flat mask is necessary, not sufficient</h2>
+    <p>It's tempting to treat "stay under $Z_{target}(f)$ everywhere" as the whole design spec. Steve Sandler and others have long pushed back on that: a curve that never crosses the mask can still ring badly in the time domain.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: "if $|Z(f)|$ never exceeds the target, the design is safe"</span>
+    Not necessarily. A PDN can be <b>non-monotonic</b> — dipping and then peaking again ("anti-resonance," page 16) — and every one of those peaks still passes the frequency mask as long as it stays under the line. But a <b>sharp, high-Q, reactive</b> peak rings: excite it with a real step-like load current and the rail overshoots and oscillates for many cycles before settling, exactly like the underdamped RLC step responses from page 04. A <b>broad, low-Q, resistive</b> peak of the same height barely rings at all. Two curves can touch the identical mask value and behave completely differently once a real current step hits them.</div>
+
+    <p>Two extra ideas sharpen this:</p>
+    <ul>
+      <li><b>It's the load's edge rate (di/dt), not just its average current, that decides which frequencies actually get excited</b> — a slow load never rings a fast peak, no matter how sharp that peak is (this is the same rise-time-sets-bandwidth idea from page 05, now applied to current instead of voltage).</li>
+      <li><b>"Rogue waves":</b> if the load repeats current steps near the PDN's anti-resonant frequency (e.g. a periodic workload pattern), each step's ringing can add constructively to the next, building a droop far larger than any single-step response predicts — the PDN equivalent of resonant pumping.</li>
+    </ul>
+
+    <p>The practical takeaway: enforce flatness and monotonicity where you can, keep the peak-to-average impedance ratio low, and — critically — <b>run an explicit step-load time-domain simulation</b>, not just an AC $|Z(f)|$ sweep, before signing off a design.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why "DC to hundreds of MHz," specifically?</summary><div>
+    <p>The target-impedance bandwidth isn't arbitrary — it comes from the same rise-time-to-bandwidth rule you derived on page 05: $f_{knee}\approx 0.35/t_r$. A modern digital load's internal switching edges are on the order of 100s of ps to a few ns (gate-level edges, not the package pin edges), which by that rule pushes spectral content up to several hundred MHz to a few GHz. Meanwhile, the current draw itself is the superposition of enormous numbers of individually-small transistor switching events; central-limit averaging smooths out the very highest frequencies into something closer to a smoothed step with a knee around $100\text{ MHz}$–$1\text{ GHz}$ for the aggregate di/dt, which is exactly the on-die-decap band (page 18's "1st droop"). Below that, the VRM's control loop (page 19, crossover in the tens–hundreds of kHz) and the board's bulk capacitance handle the slower components. In between sits the package. The three time-scales in the droop hierarchy (page 18) are, in this light, just the three pieces of one continuous target-impedance curve, each handed to the PDN element fast enough to service it.</p>
+    </div></details>
+
+    <h2>Preview: the composite curve you're about to build</h2>
+    <p>No single component can meet a broadband target impedance on its own — a bulk capacitor is far too inductive at 500 MHz, and on-die decap is far too small in total farads to hold DC. The real PDN is many elements in parallel, each dominating a different decade of frequency: the VRM's output impedance from DC to its loop bandwidth, board bulk capacitors from there to a few MHz, one or two tiers of ceramic (MLCC) decoupling caps from MHz to a few hundred MHz, plane-pair capacitance and package structures from there to the GHz range, and on-die decoupling capacitance at the very top. Building and "sculpting" that composite curve — and specifically avoiding the anti-resonant peaks that appear where two tiers hand off — is the subject of the next two pages.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Target-impedance calculator <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="320"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2: flat vs peaked (freq domain) ============ -->
+    <div class="demo">
+      <div class="demo-head">Flat vs peaked impedance under the same mask (Sandler) <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="300"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 3: same, time domain ============ -->
+    <div class="demo">
+      <div class="demo-head">Same two PDNs — step-load time domain response <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo3" height="300"></canvas>
+        <div class="controls" id="demo3-controls"></div>
+        <div class="readout" id="demo3-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ============ Demo 1: target impedance calculator ============ */
+  (function(){
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const vdd    = makeCtrl(ctrls, {label:"Rail voltage V<sub>dd</sub>", min:0.6, max:12, step:0.05, value:0.9, unit:"V"});
+    const ripple = makeCtrl(ctrls, {label:"Ripple budget", min:1, max:10, step:0.1, value:5, unit:"%"});
+    const imaxE  = makeCtrl(ctrls, {label:"Max transient current I<sub>max</sub>", min:0, max:3.176, step:0.01, value:2.7,
+                    fmt:v => eng(Math.pow(10,v), "A")});
+    const frac   = makeCtrl(ctrls, {label:"Current-step fraction of I<sub>max</sub>", min:0.3, max:1.0, step:0.01, value:0.5, unit:"×"});
+
+    function draw() {
+      const Vdd = vdd.get();
+      const ripplePct = ripple.get();
+      const Imax = Math.pow(10, imaxE.get());
+      const f = frac.get();
+      const dV = ripplePct/100 * Vdd;
+      const Itr = f * Imax;
+      const Zt = dV / Itr;
+
+      const p = new Plot(canvas, {xmin:1e3, xmax:1e9, ymin:1e-6, ymax:10, xlog:true, ylog:true,
+                                    xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      // placeholder "flat, compliant" PDN curve sitting safely under the target
+      const xs = [], ys = [];
+      for (let e = 3; e <= 9; e += 0.05) { xs.push(Math.pow(10,e)); ys.push(Zt*0.6); }
+      p.trace(xs, ys, "#4fc3f7", 2.5);
+      p.hline(Zt, "#ef5350", [7,5]);
+      p.label(2e3, Zt*1.5, "Z_target", "#ef5350");
+      p.label(2e3, Zt*0.6*1.4, "illustrative flat PDN", "#4fc3f7");
+
+      out.innerHTML = `ΔV = <b>${eng(dV,"V")}</b> &nbsp; I_transient = <b>${eng(Itr,"A")}</b> &nbsp; `
+                     + `Z_target = <b>${eng(Zt,"Ω")}</b>`;
+    }
+    vdd.onInput(draw); ripple.onInput(draw); imaxE.onInput(draw); frac.onInput(draw);
+    draw();
+  })();
+
+  /* ============ Demo 2 + 3: flat vs peaked, freq + time domain ============ */
+  (function(){
+    const c2 = document.getElementById("demo2");
+    const c3 = document.getElementById("demo3");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out2   = document.getElementById("demo2-readout");
+    const out3   = document.getElementById("demo3-readout");
+
+    const zt   = makeCtrl(ctrls, {label:"Target impedance Z<sub>target</sub>", min:5, max:50, step:0.5, value:20, unit:"mΩ"});
+    const peakPct = makeCtrl(ctrls, {label:"Peak height (% of target)", min:50, max:99, step:1, value:90, unit:"%"});
+    const q    = makeCtrl(ctrls, {label:"Peak Q (sharpness)", min:1, max:20, step:0.5, value:8, unit:""});
+    const fpE  = makeCtrl(ctrls, {label:"Peak frequency", min:6, max:8.5, step:0.02, value:7.3,
+                   fmt:v => eng(Math.pow(10,v),"Hz")});
+    const istep= makeCtrl(ctrls, {label:"Test load-current step", min:1, max:100, step:1, value:20, unit:"A"});
+
+    const ZBASE_FRAC = 0.15; // peaked design's baseline sits well under target away from resonance
+
+    function drawFreq() {
+      const Zt = zt.get()/1000;           // Ω
+      const P  = peakPct.get()/100 * Zt;  // both curves' worst-case allowed peak
+      const Q  = q.get();
+      const fp = Math.pow(10, fpE.get());
+      const Zbase = ZBASE_FRAC * Zt;
+
+      const p = new Plot(c2, {xmin:1e4, xmax:1e9, ymin:1e-4, ymax:0.2, xlog:true, ylog:true,
+                                xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      // flat / resistive profile: constant at P everywhere
+      const xf = [], yf = [];
+      for (let e = 4; e <= 9; e += 0.03) { xf.push(Math.pow(10,e)); yf.push(P); }
+      p.trace(xf, yf, "#66bb6a", 2.5);
+
+      // peaked / anti-resonant profile: Lorentzian-in-log-frequency bump riding on a low baseline
+      const xp = [], yp = [];
+      for (let e = 4; e <= 9; e += 0.02) {
+        const f = Math.pow(10,e);
+        const x = Q * (f/fp - fp/f);
+        const Z = Zbase + (P - Zbase) / Math.sqrt(1 + x*x);
+        xp.push(f); yp.push(Z);
+      }
+      p.trace(xp, yp, "#ce93d8", 2.5);
+
+      p.hline(Zt, "#ef5350", [7,5]);
+      p.vline(fp, "#8391ab", [3,3]);
+      p.label(1.5e4, Zt*1.15, "Z_target (mask)", "#ef5350");
+      p.label(1.5e4, P*1.15, "flat design", "#66bb6a");
+      p.label(fp*1.1, P*0.85, "peaked design", "#ce93d8");
+
+      out2.innerHTML = `Both curves peak at <b>${eng(P,"Ω")}</b>, under the ${eng(Zt,"Ω")} mask. `
+        + `Peaked design's low-frequency floor: <b>${eng(Zbase,"Ω")}</b> (much better on average) — `
+        + `but its resonance sits at <b>${eng(fp,"Hz")}</b> with Q = <b>${Q.toFixed(1)}</b>.`;
+
+      drawTime(Zt, P, Zbase, Q, fp);
+    }
+
+    function drawTime(Zt, P, Zbase, Q, fp) {
+      const I = istep.get();
+      const Tmax = 20 / fp; // ~20 cycles of the resonance
+      const p = new Plot(c3, {xmin:0, xmax:Tmax, ymin:0, ymax: I*P*1.6, xlabel:"time (s)", ylabel:"rail droop (V)"});
+      p.clear(); p.grid();
+
+      const xsFlat=[], ysFlat=[], xsPeak=[], ysPeak=[];
+      const tau0 = 1/(2*Math.PI*fp);
+      const tauQ = Q/(Math.PI*fp);
+      let maxPeak = 0;
+      for (let t = 0; t <= Tmax; t += Tmax/500) {
+        // flat: simple monotonic settle to I*P, no ring
+        const vFlat = I * P * (1 - Math.exp(-t/tau0));
+        xsFlat.push(t); ysFlat.push(vFlat);
+
+        // peaked: settles to the low DC floor I*Zbase, but the initial reactive
+        // kick (amplitude I*(P-Zbase)) rings down at f_peak with time constant tauQ
+        const vPeak = I*Zbase*(1 - Math.exp(-t/tau0))
+                    + I*(P - Zbase) * Math.exp(-t/tauQ) * Math.cos(2*Math.PI*fp*t);
+        xsPeak.push(t); ysPeak.push(vPeak);
+        if (vPeak > maxPeak) maxPeak = vPeak;
+      }
+      p.trace(xsFlat, ysFlat, "#66bb6a", 2.5);
+      p.trace(xsPeak, ysPeak, "#ce93d8", 2.5);
+      p.hline(I*P, "#ef5350", [6,4]);
+      p.hline(I*Zbase, "#8391ab", [3,3]);
+      p.label(Tmax*0.55, I*P*1.08, "mask-equivalent droop", "#ef5350");
+      p.label(Tmax*0.55, I*Zbase*1.15, "peaked DC floor", "#8391ab");
+
+      const overshoot = (maxPeak - I*Zbase) / (I*Zbase) * 100;
+      out3.innerHTML = `Flat design settles smoothly to <b>${eng(I*P,"V")}</b>, no ringing. `
+        + `Peaked design rings around its <b>${eng(I*Zbase,"V")}</b> DC floor, momentarily reaching `
+        + `<b>${eng(maxPeak,"V")}</b> (${overshoot.toFixed(0)}% overshoot) — even though both pass the same frequency mask.`;
+    }
+
+    zt.onInput(drawFreq); peakPct.onInput(drawFreq); q.onInput(drawFreq);
+    fpE.onInput(drawFreq); istep.onInput(() => drawFreq());
+    drawFreq();
+  })();
+
+  /* ============ quiz ============ */
+  renderQuiz("quiz1", [
+    {q:"A 3.3 V rail has a 5% ripple budget and a 10 A worst-case transient current (full-current convention). What is Z_target?",
+     num:16.5, tol:1.5, unit:"mΩ",
+     why:"ΔV = 0.05×3.3 V = 165 mV. Z_target = ΔV/I = 165 mV / 10 A = 16.5 mΩ."},
+    {q:"A 0.9 V GPU core rail has a 5% ripple budget and a 500 A transient current. What is Z_target?",
+     num:0.09, tol:0.02, unit:"mΩ",
+     why:"ΔV = 0.05×0.9 V = 45 mV. Z_target = 45 mV / 500 A = 0.09 mΩ = 90 µΩ — this is why AI GPU PDN specs are sub-mΩ."},
+    {q:"What is the PDN's design goal, stated as an impedance requirement?",
+     opts:["Impedance as high as possible, to block current spikes",
+           "Flat, low impedance from DC up through the load's current bandwidth",
+           "Impedance exactly equal to 50 Ω, matched like a transmission line",
+           "Zero impedance only at the clock frequency"],
+     a:1,
+     why:"The PDN must hold |Z(f)| below the target across the whole band the load's switching current actually excites — DC to hundreds of MHz (or more) for a modern digital load."},
+    {q:"What is the typical rule-of-thumb budget for static DC-IR drop alone?",
+     opts:["~0.3% of the rail", "~3% of the rail", "~30% of the rail", "~50% of the rail"],
+     a:1,
+     why:"DC-IR drop is conventionally budgeted to roughly 3% of the nominal rail voltage, leaving the rest of the ripple budget for dynamic/AC behavior."},
+    {q:"What is Sandler's key critique of using a flat target-impedance mask alone?",
+     opts:["The mask should be even flatter than target impedance implies",
+           "Meeting the mask is necessary but not sufficient — non-monotonic, high-Q reactive peaks can still ring badly in the time domain even while staying under the line",
+           "Target impedance should never be used; only time-domain simulation matters",
+           "The mask only applies to AC power, not DC"],
+     a:1,
+     why:"Two curves can both stay under the mask yet behave completely differently under a real current step — a sharp, high-Q peak rings; a broad, resistive one barely does. Passing the frequency mask must be paired with a time-domain step-load check."},
+    {q:"In PDN design, what is a \"rogue wave\"?",
+     opts:["A single, isolated overshoot from one load step",
+           "Repetitive load-current steps landing near the anti-resonant frequency, whose ringing adds up cycle over cycle into an excess droop far beyond a single-step response",
+           "A transmission-line reflection bouncing indefinitely",
+           "A VRM control-loop instability at DC"],
+     a:1,
+     why:"A rogue wave is constructive buildup: if a periodic workload re-excites the PDN's anti-resonance on every cycle, the ringing from each step compounds, producing droop much larger than any one-shot step response predicts."},
+    {q:"A PDN with 20 mΩ impedance carries a 30 A current step. What rail noise (mV) does that produce?",
+     num:600, tol:60, unit:"mV",
+     why:"ΔV = I×Z = 30 A × 0.02 Ω = 0.6 V = 600 mV."}
+  ], "Target impedance quick check");
+});
+</script>
+</body>
+</html>

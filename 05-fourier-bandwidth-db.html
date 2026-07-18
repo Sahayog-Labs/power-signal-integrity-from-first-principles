@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fourier, Bandwidth & Decibels — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="05-fourier-bandwidth-db.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part I · Foundations</span>
+    <h1>5. Fourier, Bandwidth & Decibels</h1>
+    <p class="subtitle">Learn why "digital" signals are really superpositions of sine waves — the idea that legitimizes every frequency-domain tool you'll use for the rest of this course.</p>
+
+    <h2>A square wave is a sum of sine waves</h2>
+    <p>It looks like a strange claim: a sharp-edged digital square wave, built from a sum of smooth, curvy sinusoids? But it's exactly true, and it's the single most important bridge between "digital design" thinking and "RF/analog" thinking. An ideal 50%-duty square wave of amplitude $A$ can be written as a Fourier series containing only the fundamental and its <b>odd</b> harmonics:</p>
+    <p>$$v(t) = \frac{4A}{\pi}\sum_{n=1,3,5,\dots}\frac{1}{n}\sin(n\omega_0 t)$$</p>
+    <p>Each harmonic's amplitude falls off as $1/n$: the fundamental is largest, the 3rd harmonic is $1/3$ as big, the 5th is $1/5$ as big, and so on forever. There is no energy at even harmonics at all — that's a direct consequence of the square wave's half-wave symmetry. Adding more and more odd harmonics sharpens the corners and flattens the tops; in the mathematical limit of infinite harmonics you get a perfect square edge (with a small residual overshoot at the corners called the Gibbs phenomenon, which never fully disappears no matter how many harmonics you add).</p>
+    <p>Real digital edges aren't infinitely fast, though — they have a finite rise time. A trapezoidal (finite-rise-time) pulse train's harmonic amplitudes still fall as $1/n$ up to a "knee," but beyond that knee they roll off faster, closer to $1/n^2$. The physical intuition: a rounded corner is "missing" some of the highest-frequency content a perfectly sharp corner would need, so the spectrum decays quicker up there.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      Sharp edges need high-frequency content. A signal's *rate of change* (its edge rate), not its repetition rate, is what determines how much spectrum it occupies.</div>
+
+    <h2>The bandwidth of a signal: it's the edge, not the clock</h2>
+    <p>Given a rise time $t_r$ (10%–90%, in nanoseconds), engineers use a simple empirical rule to estimate the highest frequency that matters — the signal's effective bandwidth, often called the "knee frequency":</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb</span>
+      $$f_{knee} \approx \frac{0.35}{t_r}$$
+      with $t_r$ in nanoseconds giving $f_{knee}$ in GHz. A related shortcut for clocked buses: $BW \approx 5\times f_{clock}$, which assumes a "typical" digital rise time of about 7% of the clock period.</div>
+    <p>Worked numbers: a 1 GHz clock (1 ns period) with a typical edge gives roughly $BW\approx5\times1=5$ GHz of bandwidth you must design your interconnect to carry — five times the clock rate! And a fast 50 ps edge, regardless of what clock frequency it belongs to, demands $f_{knee}=0.35/0.05\text{ns}=7$ GHz of bandwidth all by itself.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "Bandwidth is set by clock frequency." This is one of the most consequential wrong turns a digital-trained engineer can take. Bandwidth is set by <b>rise time</b>, not repetition rate. A slow 100 MHz clock with aggressive 50 ps edges (common on modern I/O even at modest data rates) is a multi-GHz problem, while a fast clock with lazy edges might not be. Always ask "how fast does this edge move," not just "how fast does this signal repeat."</div>
+
+    <h2>Decibels: the universal ratio unit</h2>
+    <p>A decibel (dB) is simply a logarithmic ratio, chosen because gains and losses in a cascaded system multiply in linear units but conveniently <i>add</i> in log units. There are two forms, and mixing them up is the single most common dB mistake:</p>
+    <ul>
+      <li><b>Power ratio:</b> $\text{dB} = 10\log_{10}(P_2/P_1)$</li>
+      <li><b>Voltage/amplitude ratio:</b> $\text{dB} = 20\log_{10}(V_2/V_1)$</li>
+    </ul>
+    <p>The factor of 2 difference exists because power is proportional to voltage squared ($P=V^2/R$), and $\log(V^2)=2\log(V)$ — so a voltage ratio needs the extra factor of 2 in front to express the same physical power ratio in dB.</p>
+    <p>A handful of landmark values are worth memorizing cold, because you'll use them constantly to sanity-check simulations and measurements by eye:</p>
+    <table>
+      <tr><th>dB value</th><th>Power ratio</th><th>Voltage ratio</th></tr>
+      <tr><td>−3 dB</td><td>½ (half power)</td><td>0.707</td></tr>
+      <tr><td>−6 dB</td><td>¼</td><td>≈½ (half voltage)</td></tr>
+      <tr><td>−10 dB</td><td>1/10</td><td>0.316</td></tr>
+      <tr><td>−20 dB</td><td>1/100</td><td>1/10</td></tr>
+      <tr><td>+3 dB</td><td>≈×2 power</td><td>×1.41</td></tr>
+    </table>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      Using the 10× power formula on a voltage ratio (or vice versa) is an extremely common error. Before writing down a dB number, always ask yourself explicitly: <i>"is this a power ratio, or a voltage/amplitude ratio?"</i> S-parameters like $S_{21}$ are voltage-wave ratios, so they always use the 20× form (page 10).</div>
+
+    <h2>Why this unlocks everything that follows</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      Because <i>any</i> digital edge is really a superposition of sinusoids (Fourier), and because a linear circuit's response to a single sinusoid is fully captured by one complex number per frequency (impedance, or an S-parameter), you can characterize an interconnect <b>once, per frequency</b> — with a VNA sweep, say — and then reconstruct what happens to <i>any</i> real digital waveform by superposition. This is the linchpin fact that makes frequency-domain tools (impedance plots, S-parameters, eye-diagram predictions) legitimate for "digital" signals at all. Every remaining page in this course leans on it.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Fourier square-wave builder <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="320"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <p>Drag the harmonics slider from 1 up to 49 and watch the lumpy partial sum sharpen into a crisp square edge. Each added pair of harmonics chisels a little more definition into the corners — and you can see the residual "ringing" near the transitions (the Gibbs phenomenon) that never fully vanishes.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Rise time → spectral knee <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <p>Now drag the rise time down from nanoseconds toward tens of picoseconds. The knee frequency marker slides right along the spectrum — a faster edge always demands more bandwidth from your interconnect, completely independent of how often the pulse repeats.</p>
+
+    <!-- ============ demo 3 ============ -->
+    <div class="demo">
+      <div class="demo-head">Decibel converter <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo3" height="220"></canvas>
+        <div class="controls" id="demo3-controls"></div>
+        <div class="readout" id="demo3-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // ---------------- Demo 1: Fourier square-wave builder ----------------
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const Nctrl = makeCtrl(ctrls, {label:"Harmonics (odd, up to N)", min:1, max:25, step:1, value:1,
+      fmt:v => (2*Math.round(v)-1)});
+    const f0 = 1e6; // 1 MHz fundamental (arbitrary display units)
+
+    function draw() {
+      const kmax = Math.round(Nctrl.get()); // number of odd terms
+      const highestN = 2*kmax - 1;
+      const T = 1/f0;
+      const p = new Plot(canvas, {xmin:0, xmax:2*T, ymin:-1.5, ymax:1.5,
+        xlabel:"time (µs)", ylabel:"amplitude"});
+      p.clear(); p.grid();
+
+      const xs = [], ysSum = [], ysIdeal = [];
+      const N = 500;
+      for (let i = 0; i <= N; i++) {
+        const t = 2*T * i / N;
+        let sum = 0;
+        for (let k = 1; k <= kmax; k++) {
+          const n = 2*k - 1;
+          sum += (1/n) * Math.sin(n * 2*Math.PI*f0 * t);
+        }
+        sum *= 4/Math.PI;
+        const ideal = Math.sign(Math.sin(2*Math.PI*f0*t)) || 1;
+        xs.push(t*1e6); ysSum.push(sum); ysIdeal.push(ideal);
+      }
+      p.trace(xs, ysIdeal, "#3b4a6b", 1.5);
+      p.trace(xs, ysSum, "#4fc3f7", 2.2);
+      p.label(0.05*2*T*1e6, 1.35, "ideal square (faint)", "#8391ab");
+
+      out.innerHTML = `Odd harmonics summed: <b>${kmax}</b> (up through the ${highestN}${nthSuffix(highestN)} harmonic) &nbsp; `
+        + `Highest harmonic frequency = <b>${eng(highestN*f0,"Hz")}</b>`;
+    }
+    function nthSuffix(n){ if(n%100>=11&&n%100<=13) return "th"; const r=n%10; return r===1?"st":r===2?"nd":r===3?"rd":"th"; }
+    Nctrl.onInput(draw); draw();
+  })();
+
+  // ---------------- Demo 2: trapezoidal pulse + spectrum + knee ----------------
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const trExp = makeCtrl(ctrls, {label:"Rise time t_r", min:-11, max:-9, step:0.02, value:-10,
+      fmt:v => eng(Math.pow(10,v), "s")});
+    const perExp = makeCtrl(ctrls, {label:"Period", min:-9, max:-7, step:0.02, value:-8.3,
+      fmt:v => eng(Math.pow(10,v), "s")});
+
+    function draw() {
+      const tr = Math.pow(10, trExp.get());
+      const period = Math.pow(10, perExp.get());
+      const fknee = 0.35 / tr;
+
+      // top: trapezoidal pulse in time domain (draw with two stacked mini-plots via one canvas split manually)
+      // We'll render a single spectrum plot (bars/envelope) since canvas has one Plot per instance;
+      // show a combined view: envelope 1/f up to knee, 1/f^2 beyond, on log-log.
+      const fmin = 1e6, fmax = 1e11;
+      const p = new Plot(canvas, {xmin:fmin, xmax:fmax, ymin:1e-4, ymax:2, xlog:true, ylog:true,
+        xlabel:"frequency (Hz)", ylabel:"relative harmonic amplitude"});
+      p.clear(); p.grid();
+
+      const f1 = 1/period; // fundamental
+      const xs = [], ys = [];
+      const N = 400;
+      for (let i = 0; i <= N; i++) {
+        const f = fmin * Math.pow(fmax/fmin, i/N);
+        // envelope: flat-ish 1/n rolloff until knee, then extra 1/n beyond (approx 1/n^2 total)
+        const n = f/f1;
+        let amp = 1/Math.max(n,1);
+        if (f > fknee) amp *= fknee/f; // extra rolloff beyond knee -> ~1/f^2 total
+        xs.push(f); ys.push(amp);
+      }
+      p.trace(xs, ys, "#4fc3f7", 2.2);
+      p.vline(fknee, "#ffb74d", [5,4]);
+      p.label(fknee, 1.2, "f_knee = 0.35/t_r", "#ffb74d");
+
+      out.innerHTML = `t_r = <b>${eng(tr,"s")}</b> &nbsp; period = <b>${eng(period,"s")}</b> &nbsp; `
+        + `f_knee = <b>${eng(fknee,"Hz")}</b> &nbsp; fundamental f₁ = <b>${eng(f1,"Hz")}</b>`;
+    }
+    [trExp, perExp].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- Demo 3: dB converter ----------------
+  (function () {
+    const canvas = document.getElementById("demo3");
+    const ctrls  = document.getElementById("demo3-controls");
+    const out    = document.getElementById("demo3-readout");
+
+    const ratioExp = makeCtrl(ctrls, {label:"Ratio", min:-3, max:3, step:0.02, value:0,
+      fmt:v => (Math.pow(10,v)).toPrecision(3)});
+    const mode = makeCtrl(ctrls, {label:"Mode (0=power, 1=voltage)", min:0, max:1, step:1, value:1,
+      fmt:v => v < 0.5 ? "Power (10×log)" : "Voltage (20×log)"});
+
+    function draw() {
+      const ratio = Math.pow(10, ratioExp.get());
+      const isVoltage = mode.get() > 0.5;
+      const factor = isVoltage ? 20 : 10;
+      const dB = factor * Math.log10(ratio);
+
+      const p = new Plot(canvas, {xmin:-40, xmax:40, ymin:-1, ymax:1,
+        xlabel:"dB", ylabel:""});
+      p.clear(); p.grid([{v:-40,s:"-40"},{v:-20,s:"-20"},{v:-10,s:"-10"},{v:-6,s:"-6"},{v:-3,s:"-3"},{v:0,s:"0"},{v:3,s:"3"},{v:10,s:"10"},{v:20,s:"20"},{v:40,s:"40"}], [{v:0,s:""}]);
+      p.hline(0, "#3b4a6b");
+      [-20,-10,-6,-3,0,3].forEach(m => p.vline(m, "#243049", [2,3]));
+      p.vline(dB, "#4fc3f7", null);
+      p.label(dB, 0.5, dB.toFixed(1)+" dB", "#4fc3f7");
+
+      out.innerHTML = `Ratio = <b>${ratio.toPrecision(4)}</b> (${isVoltage?"voltage/amplitude":"power"}) &nbsp; `
+        + `dB = ${factor}·log₁₀(ratio) = <b>${dB.toFixed(2)} dB</b> &nbsp; `
+        + `Landmarks: −3 dB≈0.707V/½P, −6 dB≈½V, −20 dB=0.1V/0.01P`;
+    }
+    [ratioExp, mode].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- quiz ----------------
+  renderQuiz("quiz1", [
+    {q:"An ideal 50% duty-cycle square wave's Fourier series contains...",
+     opts:["All harmonics equally", "Odd harmonics only, amplitude ∝ 1/n", "Even harmonics only", "Only the fundamental"], a:1,
+     why:"Half-wave symmetry cancels all even harmonics; the odd harmonics remain with amplitude falling as $1/n$."},
+    {q:"What is $f_{knee}$ for a rise time $t_r=100$ ps?",
+     num:3.5, tol:0.2, unit:"GHz",
+     why:"$f_{knee}\\approx0.35/t_r = 0.35/0.1\\text{ns}=3.5\\text{ GHz}$."},
+    {q:"Using the 5× rule, what bandwidth should you design for with a 2 GHz clock?",
+     num:10, tol:1, unit:"GHz",
+     why:"$BW\\approx5\\times f_{clock}=5\\times2\\text{ GHz}=10\\text{ GHz}$."},
+    {q:"The bandwidth of a digital signal is primarily set by...",
+     opts:["Its clock/repetition frequency", "Its rise time (edge rate)", "Its amplitude", "Its duty cycle only"], a:1,
+     why:"A slow clock with fast edges is still a wideband signal — bandwidth tracks the rise time, not the repetition rate."},
+    {q:"What voltage ratio corresponds to −20 dB?",
+     num:0.1, tol:0.01,
+     why:"Voltage dB uses the 20× form: $-20=20\\log_{10}(V_2/V_1)\\Rightarrow V_2/V_1=10^{-1}=0.1$."},
+    {q:"What is the dB value for a power ratio of 2?",
+     num:3, tol:0.3, unit:"dB",
+     why:"$10\\log_{10}(2)\\approx3.01\\text{ dB}$ — the famous \"3 dB = double power\" landmark."},
+    {q:"−3 dB corresponds to...",
+     opts:["Half power / 0.707 voltage", "Half voltage / quarter power", "10% power", "Zero signal"], a:0,
+     why:"$10\\log_{10}(0.5)\\approx-3\\text{ dB}$ (power) and $20\\log_{10}(0.707)\\approx-3\\text{ dB}$ (voltage) — both land at −3 dB simultaneously since $0.707^2\\approx0.5$."}
+  ], "Fourier, bandwidth & dB quick check");
+});
+</script>
+</body>
+</html>

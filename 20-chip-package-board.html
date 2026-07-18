@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On-Die, Package & Board PDN Hierarchy — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="20-chip-package-board.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>20. On-Die, Package &amp; Board PDN Hierarchy</h1>
+    <p class="subtitle">Follow the power path all the way from the VRM to a single transistor, see why the package is the PDN's most important — and most difficult — middle stage, and meet the 3D-IC challenges that make this problem electro-thermal.</p>
+
+    <h2>The full power path</h2>
+    <p>Every rail you've analyzed on the last two pages is really one continuous electrical path, stretched across four very different physical domains, each with its own manufacturing technology, its own achievable inductance, and its own decoupling strategy:</p>
+
+    <div class="box key"><span class="box-title">🔑 The path, end to end</span>
+      $$\text{VRM} \rightarrow \text{board planes / bulk caps} \rightarrow \text{BGA balls} \rightarrow \text{package planes / caps} \rightarrow \text{C4 / µbumps} \rightarrow \text{on-die grid} \rightarrow \text{on-die decap} \rightarrow \text{transistors}$$
+      Every stage adds some series <b>inductance</b> $L$, and every stage is locally decoupled by some <b>capacitance</b> $C$. The series $L$ <i>between</i> stages is exactly what creates the droop hierarchy from page 18: board ↔ 3rd droop, package ↔ 2nd droop, on-die ↔ 1st droop. Nothing new is happening physically here — you're just seeing the same three $L$–$C$ resonances mapped onto the real, physical hardware that produces them.
+    </div>
+
+    <p>This is worth sitting with for a moment, because it reframes the whole PDN problem as a <i>packaging and interconnect</i> problem as much as a circuit-design one: every via, every bump, every plane split is either adding inductance you'll pay for later in droop, or capacitance you can spend to fight it.</p>
+
+    <h2>On-die decoupling capacitance</h2>
+    <p>The very first line of defense — the only thing fast enough to answer a GHz-scale current demand — lives directly on the die, electrically inches (really, microns) from the transistors that need it.</p>
+
+    <div class="box rule"><span class="box-title">📏 On-die decap technologies</span>
+      <ul style="margin:6px 0 0 20px; padding:0;">
+        <li><b>MOS-cap</b> — the gate capacitance of purpose-built (non-switching) transistors, the oldest and simplest on-die decap.</li>
+        <li><b>MIM (metal-insulator-metal)</b> — capacitors built directly into the back-end-of-line (BEOL) metal stack, above the transistor layer.</li>
+        <li><b>MOM (metal-oxide-metal)</b> — interdigitated metal comb capacitors, also BEOL, using only standard interconnect layers.</li>
+        <li><b>Deep-trench capacitors (DTC)</b> — very high density, etched vertically into (or bonded onto) the silicon, often using high-k dielectrics (e.g. ALD-deposited ZrO₂).</li>
+      </ul>
+      Achievable densities today are <b>&gt;0.4 µF/mm²</b> and climbing as high-k trench and MIM processes mature.
+    </div>
+
+    <p>On-die decap is precious for a simple reason: it competes directly with transistors, logic, and cache for the same limited die area. Every square millimeter spent on decap is a square millimeter not spent on compute — so "how much on-die decap can we afford, and how good is our density," is a first-order architectural trade-off, not just a signoff checkbox.</p>
+
+    <h2>The package: the PDN's unsung middle stage</h2>
+    <p>Between the board and the die sits the package — planes, embedded capacitors, land-side capacitors, and the µbump/via structures that connect everything to the silicon. It's easy to overlook because it's neither the "chip" nor the "board," but it is where the <b>2nd droop</b> lives, and it dominates the PDN's <b>mid-to-high-frequency</b> behavior for a simple reason: board capacitors are physically too far away (too much intervening inductance) to help up there, while on-die capacitance is too small in absolute terms to hold up the whole rail at those frequencies. The package is the only thing positioned — both electrically and physically — to do that job.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: chip, package, and board can be signed off separately</span>
+      It's tempting to imagine three independent signoffs — chip PI, package PI, board PI — each declared "good" in isolation. In reality, the composite impedance and the resulting droop depend on <i>all three domains simultaneously</i>: the 2nd droop specifically comes from package inductance resonating against on-die capacitance, a resonance that doesn't exist in either domain's model alone. Chip-package-board co-simulation isn't a nice-to-have; treating the domains separately can hide anti-resonant peaks that only appear when the models are connected together, exactly as you saw with the composite-impedance "sculpting" problem on page 17.
+    </div>
+
+    <p>At leading AI-hardware companies, this is precisely why PI engineering work centers so heavily on FCBGA (flip-chip BGA) package design, 2.5D/3D bump maps, and via/decap placement strategy — the package is where the hardest, most consequential PI trade-offs actually get made.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — sizing a package-level cap</span>
+      Suppose the package presents roughly $L_{pkg}=80$ pH of inductance between the board-side balls and the die-side bumps, and you want the package's own resonance to sit at the low end of the 2nd-droop band, say $f_{pkg}=10$ MHz, so that package capacitors are clearly in charge well before on-die capacitance has to take over. Solve $f=1/(2\pi\sqrt{LC})$ for $C$:
+      $$C_{pkg} = \frac{1}{(2\pi f_{pkg})^2 L_{pkg}} = \frac{1}{(2\pi\times10^7)^2 \times 80\times10^{-12}} \approx 3.2\ \mu\text{F}$$
+      A few microfarads of well-placed package capacitance — embedded planes, land-side chip caps — is exactly the right order of magnitude to anchor the 2nd droop where you want it, which is why package cap selection is treated as its own tuning exercise, not an afterthought.
+    </div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why the composite curve doesn't show three clean, isolated peaks</summary><div>
+      <p>If you play with the impedance-ladder demo below, you'll notice the three vlines mark each stage's own natural frequency, but the actual composite curve doesn't necessarily spike neatly at each one. This is not a demo bug — it's the real, and important, behavior of cascaded decoupling networks, and it's worth understanding why.</p>
+      <p>Capacitor impedance $1/(\omega C)$ falls monotonically with frequency. At any given frequency, the <i>lowest</i>-impedance capacitive branch currently available effectively "wins" and sets the local floor of the composite curve — it doesn't matter that a smaller, faster capacitor exists further down the chain if a larger capacitor's reactance is still lower at that frequency. A resonance peak only becomes visible at a particular stage's own frequency if, right at that frequency, every <i>other</i> stage's branch has already become inductance-dominated (i.e. has itself passed its own resonance and started looking like an open circuit) — otherwise the other branches simply short the would-be peak out.</p>
+      <p>This is exactly why real PDN designers can't just add capacitance "somewhere" and expect a clean multi-tier curve (recall the misconception box on page 17): getting three well-separated, well-behaved peaks — or better, a flat, gently sloped composite with no peaks at all above target — requires the capacitance values at each tier to decrease by a healthy margin (often a decade or more) as you move to higher-frequency tiers, <i>and</i> requires the inductances to be small enough at each stage that the handoff between tiers happens smoothly. Getting this right, stage by stage, bump map by bump map, is a large fraction of what a package/board PI engineer's day-to-day optimization work actually consists of.</p>
+    </div></details>
+
+    <h2>3D-IC and HBM: PI becomes electro-thermal</h2>
+    <p>Modern GPUs don't just sit next to their memory — HBM (High Bandwidth Memory) stacks sit directly on the same package substrate, connected through tens of thousands of µbumps, and increasingly through genuinely 3D-stacked dies sharing through-silicon vias (TSVs).</p>
+
+    <div class="box key"><span class="box-title">🔑 Why 3D stacking changes the PDN problem qualitatively</span>
+      In a 2D die, current flows sideways across a power grid you can lay out and analyze as (mostly) planar. In a 3D stack, current must also flow <i>vertically</i>, through a shared population of TSVs that every die in the stack depends on. This creates current crowding at the TSVs, cross-die magnetic coupling, and amplified $L\,di/dt$ noise through shared return paths that a 2D grid never has to deal with. And because power dissipation is now distributed through a physical stack instead of a flat plane, resistances (and therefore IR drop and droop) change with local <i>temperature</i> — turning PI into a coupled <b>electro-thermal</b> problem where you cannot solve the electrical model without also solving for heat, and vice versa.
+    </div>
+
+    <p>The industry's response has been to attack the problem directly in the TSV architecture: HBM3E designs cut IR drop by roughly <b>75%</b> using power TSVs distributed all around the die (roughly 6× the TSV count of earlier generations) rather than concentrated in one region. HBM4 pushes core voltage down further (roughly 1.1 V → 1.05 V) while tightening rail tolerances — meaning even less DC and dynamic margin is available to absorb any PDN shortfall.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — the Nvidia thread, end to end</span>
+      A B200-class GPU carries 15–25 separate power rails, with the core rail's PDN targeting under 0.1 mΩ from DC to 100 MHz. That target is met by a chain spanning a VRM feeding a 24–32-layer PCB, through an FCBGA package, into the die, and out again to HBM stacks sitting alongside it on the same substrate — and PI engineering owns every link in that chain, from board stack-up to on-die decap budget to HBM TSV power delivery. There is no layer of this stack where "someone else's problem" is a valid answer.
+    </div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Power-path impedance ladder <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">A real cascaded ladder — shunt capacitance, then series inductance, repeated for board, package, and on-die — evaluated as exact complex impedance at each frequency (no time-stepping, so there's no numerical stability concern here, just circuit algebra). The three dashed vlines mark each stage's <i>own</i> natural frequency $f=1/(2\pi\sqrt{LC})$; because the stages load each other, the composite curve's exact peak locations shift and reshape around them — that sensitivity <i>is</i> the impedance-sculpting problem from page 17, now shown across the full chip-package-board chain.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">On-die decap area budget <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">On-die decoupling capacitance costs real die area. Sweep die area, the fraction you're willing to sacrifice to decap, and the achievable density (today's processes: &gt;0.4 µF/mm², and rising with DTC/MIM improvements) to see how much total on-die C results — and what first-droop frequency that buys you against a fixed on-die grid inductance.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ============================================================
+     DEMO 1 — power-path impedance ladder
+     Real cascaded network: starting from the VRM end, shunt capacitance
+     then series inductance, repeated for board -> package -> on-die.
+     This is pure frequency-domain complex-impedance algebra (no time
+     integration anywhere), so it is unconditionally numerically stable
+     regardless of how widely separated the L/C values are.
+  ============================================================ */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const lBoard = makeCtrl(ctrls, {label:"Board inductance L<sub>board</sub>", min:1, max:5, step:0.1, value:2, unit:"nH"});
+    const cBoard = makeCtrl(ctrls, {label:"Board bulk C<sub>board</sub>", min:100, max:2000, step:10, value:500, unit:"µF"});
+    const lPkg   = makeCtrl(ctrls, {label:"Package inductance L<sub>pkg</sub>", min:20, max:300, step:5, value:80, unit:"pH"});
+    const cPkg   = makeCtrl(ctrls, {label:"Package capacitance C<sub>pkg</sub>", min:0.5, max:5, step:0.1, value:2, unit:"µF"});
+    const lDie   = makeCtrl(ctrls, {label:"On-die grid L<sub>die</sub>", min:50, max:2000, step:10, value:200, unit:"fH"});
+    const cDie   = makeCtrl(ctrls, {label:"On-die decap C<sub>die</sub>", min:0.1, max:2, step:0.05, value:0.5, unit:"µF"});
+
+    function cDiv(a, b) { const d = b.re * b.re + b.im * b.im; return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }; }
+    function cAdd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
+    function cPar(a, b) { const inv = cAdd(cDiv({ re: 1, im: 0 }, a), cDiv({ re: 1, im: 0 }, b)); return cDiv({ re: 1, im: 0 }, inv); }
+    function zMag(z) { return Math.sqrt(z.re * z.re + z.im * z.im); }
+
+    // small fixed series/shunt ESR per stage for realistic damping
+    const RcBoard = 1e-3, RLboard = 0.5e-3;
+    const RcPkg = 2e-3, RLpkg = 1e-3;
+    const RcDie = 3e-3, RLdie = 1e-3;
+    const Rvrm = 2e-3;
+
+    function buildZ(f, Lb, Cb, Lp, Cp, Ld, Cd) {
+      const w = 2 * Math.PI * f;
+      let z = { re: Rvrm, im: 0 };
+      z = cPar(z, { re: RcBoard, im: -1 / (w * Cb) });
+      z = cAdd(z, { re: RLboard, im: w * Lb });
+      z = cPar(z, { re: RcPkg, im: -1 / (w * Cp) });
+      z = cAdd(z, { re: RLpkg, im: w * Lp });
+      z = cPar(z, { re: RcDie, im: -1 / (w * Cd) });
+      z = cAdd(z, { re: RLdie, im: w * Ld });
+      return zMag(z);
+    }
+
+    function draw() {
+      const Lb = lBoard.get() * 1e-9, Cb = cBoard.get() * 1e-6;
+      const Lp = lPkg.get() * 1e-12, Cp = cPkg.get() * 1e-6;
+      const Ld = lDie.get() * 1e-15, Cd = cDie.get() * 1e-6;
+
+      const p = new Plot(canvas, { xmin: 1e3, xmax: 5e9, ymin: 1e-5, ymax: 1, xlog: true, ylog: true, xlabel: "frequency (Hz, log)", ylabel: "|Z| (Ω, log)" });
+      p.clear(); p.grid();
+
+      const xs = [], N = 300;
+      for (let i = 0; i <= N; i++) xs.push(1e3 * Math.pow(5e9 / 1e3, i / N));
+      const ys = xs.map(f => buildZ(f, Lb, Cb, Lp, Cp, Ld, Cd));
+      p.trace(xs, ys, "#4fc3f7", 2);
+
+      const fBoard = 1 / (2 * Math.PI * Math.sqrt(Lb * Cb));
+      const fPkg = 1 / (2 * Math.PI * Math.sqrt(Lp * Cp));
+      const fDie = 1 / (2 * Math.PI * Math.sqrt(Ld * Cd));
+      p.vline(fBoard, "#81c784", [3, 3]);
+      p.vline(fPkg, "#ba68c8", [3, 3]);
+      p.vline(fDie, "#ffb74d", [3, 3]);
+      p.label(fBoard, 0.4, "board", "#81c784");
+      p.label(fPkg, 0.4, "package", "#ba68c8");
+      p.label(fDie, 0.4, "on-die", "#ffb74d");
+
+      out.innerHTML =
+        `Board's own f ≈ <b>${eng(fBoard, "Hz")}</b> (3rd droop) &nbsp;|&nbsp; ` +
+        `Package's own f ≈ <b>${eng(fPkg, "Hz")}</b> (2nd droop) &nbsp;|&nbsp; ` +
+        `On-die's own f ≈ <b>${eng(fDie, "Hz")}</b> (1st droop) — board dominates the low band, package the mid band, on-die the high band.`;
+    }
+
+    [lBoard, cBoard, lPkg, cPkg, lDie, cDie].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ============================================================
+     DEMO 2 — on-die decap area budget
+     total decap C = dieArea * (fraction/100) * density
+     1st-droop f = 1/(2*pi*sqrt(Lgrid * C_total)), fixed on-die grid L.
+  ============================================================ */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const dieArea = makeCtrl(ctrls, {label:"Die area", min:10, max:800, step:10, value:200, unit:"mm²"});
+    const fracDecap = makeCtrl(ctrls, {label:"Fraction allocated to decap", min:1, max:20, step:1, value:10, unit:"%"});
+    const density = makeCtrl(ctrls, {label:"Decap density", min:0.1, max:0.6, step:0.01, value:0.4, unit:"µF/mm²"});
+
+    const Lgrid = 200e-15; // fixed on-die grid inductance (200 fH), matches demo1's default
+    const targetF = 500e6; // a representative "want at least this fast" 1st-droop target
+
+    function draw() {
+      const area = dieArea.get();
+      const frac = fracDecap.get();
+      const dens = density.get();
+
+      const Ctotal = area * (frac / 100) * dens; // µF
+      const f1 = 1 / (2 * Math.PI * Math.sqrt(Lgrid * (Ctotal * 1e-6)));
+
+      const p = new Plot(canvas, { xmin: 1, xmax: 20, ymin: 0, ymax: Math.max(20, area * 0.20 * 0.6 * 1.15), xlabel: "fraction of die allocated to decap (%)", ylabel: "total on-die C (µF)" });
+      p.clear(); p.grid();
+      const xs = [], ys = [];
+      for (let fPct = 1; fPct <= 20; fPct += 0.2) { xs.push(fPct); ys.push(area * (fPct / 100) * dens); }
+      p.trace(xs, ys, "#4fc3f7", 2);
+      p.vline(frac, "#ffb74d", [3, 3]);
+      p.hline(Ctotal, "#ffb74d", [3, 3]);
+      p.label(frac, Ctotal * 1.05 + 0.5, `${Ctotal.toFixed(2)} µF`, "#ffb74d");
+
+      const verdict = f1 >= targetF
+        ? `<span style="color:var(--good)">meets</span> a ${eng(targetF, "Hz")} 1st-droop target`
+        : `<span style="color:var(--bad)">falls short of</span> a ${eng(targetF, "Hz")} 1st-droop target`;
+      out.innerHTML =
+        `Total on-die C ≈ <b>${Ctotal.toFixed(2)} µF</b> (decap area ${(area * frac / 100).toFixed(1)} mm² of ${area} mm² die) &nbsp;|&nbsp; ` +
+        `1st-droop f ≈ <b>${eng(f1, "Hz")}</b> (grid L fixed at ${eng(Lgrid, "H")}) — this ${verdict}.`;
+    }
+
+    [dieArea, fracDecap, density].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ---- quiz ---- */
+  renderQuiz("quiz1", [
+    {q:"Which element services the 1st droop, and why is it the only one that can?",
+     opts:["The VRM — it's the ultimate source of power","On-die decap — it's the only element physically close and fast enough","Board bulk caps — they hold the most total charge","The package planes alone, via their cavity capacitance"], a:1,
+     why:"1st droop happens on a sub-ns to few-ns time scale; only on-die decoupling capacitance is electrically close enough (femtohenry-scale local inductance) to respond in time."},
+    {q:"The package PDN dominates which part of the frequency spectrum?",
+     opts:["DC only","Mid-to-high frequency","Only above 10 GHz","It never dominates — it's a passive pass-through"], a:1,
+     why:"Board capacitors are too far (too much series inductance) to help at mid-to-high frequency, and on-die capacitance is too small in absolute terms — the package is positioned to cover exactly that band."},
+    {q:"Roughly what on-die decap density is achievable with modern processes (MIM/DTC)?",
+     opts:["> 0.4 µF/mm², and rising","~0.001 µF/mm²","Essentially unlimited, no area cost","Only achievable off-die"], a:0,
+     why:"Modern on-die decap technologies (MIM, DTC with high-k dielectrics) achieve upwards of 0.4 µF/mm², and continue to improve."},
+    {q:"3D-IC power integrity (e.g. HBM stacks with shared TSVs) must be analyzed as:",
+     opts:["A purely electrical, 2D-planar problem","A coupled electro-thermal problem","A problem that doesn't involve inductance","Independent of the board design"], a:1,
+     why:"Vertical current crowding through shared TSVs and stack-wide thermal gradients change resistance and droop together — the electrical and thermal problems can't be separated in 3D-ICs."},
+    {q:"The series inductance that exists BETWEEN each stage of the power path (VRM→board→package→die) is directly responsible for:",
+     opts:["The static IR drop only","The droop hierarchy (1st/2nd/3rd droop)","Signal reflections","Skin effect"], a:1,
+     why:"Each inter-stage series L, resonating with that stage's local decoupling C, produces exactly one of the three droop resonances from page 18."},
+    {q:"A 200 mm² die dedicates 10% of its area to on-die decap at 0.4 µF/mm² density. What total on-die capacitance results?",
+     num:8, tol:1, unit:"µF",
+     why:"$C = 200\\text{ mm}^2 \\times 0.10 \\times 0.4\\ \\mu\\text{F/mm}^2 = 8\\ \\mu\\text{F}$."},
+    {q:"Chip, package, and board PDN models should be:",
+     opts:["Signed off completely independently, with no shared model","Co-simulated together, since 2nd droop only emerges from their interaction","Ignored below 1 GHz","Only analyzed on the board side"], a:1,
+     why:"The 2nd droop specifically arises from package inductance resonating with on-die capacitance — a phenomenon invisible to any single domain's model in isolation, which is why chip-package-board co-analysis is mandatory."}
+  ], "Check yourself: chip-package-board PDN hierarchy");
+});
+</script>
+</body>
+</html>

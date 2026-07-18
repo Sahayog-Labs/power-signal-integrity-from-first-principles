@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16. Decoupling Caps: ESR, ESL, SRF & Anti-Resonance — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="16-decoupling-caps.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>16. Decoupling Caps: ESR, ESL, SRF &amp; Anti-Resonance</h1>
+    <p class="subtitle">Model a real capacitor as R–L–C, find out why the mounting — not the capacitor body — usually limits it, and see exactly how mixing cap values can backfire.</p>
+
+    <h2>A real capacitor is not just a C</h2>
+    <p>Page 03 treated a capacitor as an ideal $Z_C=1/(j\omega C)$. That's a fine model at low frequency, but every physical capacitor also has resistance in its electrodes and termination (<b>ESR</b>, equivalent series resistance) and inductance in its leads, internal geometry, solder, and mounting vias (<b>ESL</b>, equivalent series inductance). Put all three in series and you get the real, frequency-dependent impedance every decoupling capacitor actually presents to the rail:</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — the series R-L-C cap model</span>
+    $$Z(f) = R + j\omega L + \frac{1}{j\omega C} = R + j\left(\omega L - \frac{1}{\omega C}\right)$$
+    Its magnitude traces a <b>V-shape</b> on a log-log plot: capacitive ($1/\omega C$, falling) at low frequency, bottoming out at $|Z|=R=$ESR right at resonance, then inductive ($\omega L$, rising) above it. The frequency where the two reactive terms cancel is the <b>self-resonant frequency</b>:
+    $$SRF = \frac{1}{2\pi\sqrt{LC}}$$
+    Below SRF the part behaves like a capacitor; above SRF it behaves like an inductor. At SRF itself, the reactance vanishes and $|Z|$ hits its floor, equal to the ESR.</div>
+
+    <p>This single V-shaped curve is the reason "just add a capacitor" isn't a complete answer in PI: a decoupling capacitor only decouples over roughly a decade of frequency around its SRF. Above that, it stops being useful — worse, it starts looking exactly like the parasitic inductance you were trying to bypass.</p>
+
+    <h2>What actually sets the high-frequency limit: mounting, not the part</h2>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — effective ESL is mostly mounting inductance</span>
+    The <b>total</b> series inductance a capacitor presents to the board is the sum of the capacitor body's own internal ESL <i>plus</i> the inductance of the solder pads, the via(s) connecting it to the planes, and the "spreading" inductance of the current returning through the planes. In practice this <b>mounting inductance dominates</b> — a typical 0402 MLCC mounted with a standard via pair contributes roughly 0.5–1 nH regardless of its capacitance value. Cutting it (via-in-pad, more/shorter vias, minimal loop area, reverse-geometry parts like 0204s that put the terminals on the long edge) raises SRF and extends the part's useful range far more than choosing a "better" capacitance value does.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — one capacitor, two frequencies</span>
+    Take a 100 nF ceramic with 10 mΩ ESR and 0.7 nH of total mounted ESL:
+    $$SRF=\frac{1}{2\pi\sqrt{(0.7\text{ nH})(100\text{ nF})}}=\frac{1}{2\pi\sqrt{7\times10^{-17}}}\approx19\text{ MHz}$$
+    Below 19 MHz this part is a good low-impedance decoupler ($|Z|\approx1/(\omega C)$, falling). Right at 19 MHz, $|Z|\approx$ ESR $=10\text{ mΩ}$ — its best possible impedance. But push out to 100 MHz and the same physical part is now dominated by its inductance:
+    $$|Z_{100\text{MHz}}|\approx\omega L = 2\pi(10^8)(0.7\times10^{-9})\approx0.44\ \Omega$$
+    Nearly <b>50× worse</b> than its resonant floor — this one part cannot decouple both 20 MHz and 100 MHz well; you need a different, lower-inductance tier for the higher band (next section).</div>
+
+    <p>Case size is the dominant knob on mounted ESL, which is why PI engineers think in case sizes as much as in farads:</p>
+    <table>
+      <thead><tr><th>Package (imperial code)</th><th>Typical mounted ESL</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>0201</td><td>~0.3–0.5 nH</td><td>lowest L, hardest to place/solder densely</td></tr>
+        <tr><td>0402</td><td>~0.5–0.8 nH</td><td>most common high-frequency decoupling size</td></tr>
+        <tr><td>0603 / 0805</td><td>~0.8–1.2 nH</td><td>larger, easier to hand-place, more L</td></tr>
+        <tr><td>reverse-geometry 0204/0306</td><td>~0.3–0.4 nH</td><td>terminals on the long edge shorten the current loop</td></tr>
+      </tbody>
+    </table>
+    <p>Notice the numbers barely depend on capacitance at all — a 0402 100 pF and a 0402 10 µF sit in nearly the same ESL range. That's the physical fact behind the "myth" callout below: choose the case size for the inductance you need, then choose however much capacitance in that case size the frequency band calls for.</p>
+
+    <p>One more real-world wrinkle worth knowing: Class II dielectrics like X5R/X7R (the common high-density MLCC formulations) lose a large fraction of their nameplate capacitance under DC bias — a "16 V-rated, 10 µF" part might deliver only 3–4 µF once a 5 V rail is actually applied across it. Because $SRF\propto1/\sqrt{C}$, a capacitor that loses capacitance under bias sees its real SRF creep <i>higher</i> than the datasheet value suggests — always simulate (or measure) with the DC-bias-derated capacitance, not the nameplate one, especially for tightly-sculpted PDN curves.</p>
+
+    <h2>The multi-tier hierarchy</h2>
+    <p>Because one capacitor only covers about a decade around its own SRF, real PDNs stack several tiers, each engineered for a different frequency band: bulk electrolytic or polymer capacitors (µF–mF range) cover low kHz; mid-size ceramics (1–10 µF) cover the next decade or two; small ceramics placed right at the power pins cover higher still; and on-package plus on-die capacitance (pages 17 and 20) cover the highest frequencies of all, where even the best board-mounted part is too inductive to help. Each tier's SRF should roughly hand off to the next tier's low-frequency capacitive region — that hand-off is where trouble often hides (next section, and the flagship demo on page 17).</p>
+
+    <p>A useful mental model: think of each tier as a bandpass-shaped "helper" that only volunteers over roughly a decade around its own SRF. Stack enough tiers, spaced so each one's high-frequency rolloff overlaps the next tier's low-frequency rolloff, and the composite impedance stays low across the whole span — exactly the "sculpting" idea that page 17 makes precise. Skip a decade, or let two tiers' SRFs land too close together with too little damping, and you get either a gap (impedance bump because nothing is helping there) or an anti-resonance (impedance bump because two things are fighting each other) — both look identical on a $|Z(f)|$ plot, but the fixes are opposite: a gap needs another tier: added capacitance; an anti-resonance needs damping or value convergence, not more capacitance.</p>
+
+    <h2>Anti-resonance: when two good caps make a bad peak</h2>
+    <div class="box warn"><span class="box-title">⚠️ Anti-resonance</span>
+    Put two capacitors of different value in parallel — say a 1 µF and a 100 nF, both real R-L-C parts — and something counter-intuitive happens between their two SRFs: the <b>ESL of the lower-SRF (larger) cap</b> resonates with the <b>capacitance of the higher-SRF (smaller) cap</b>, forming a parallel LC tank. A parallel LC doesn't dip like a series one — it <b>peaks</b> (page 04). The result is a sharp <i>impedance maximum</i>, often well above either individual capacitor's impedance at that frequency, sitting right between the two SRFs. This is one of the most common real-world PDN failures: a design review finds "an impedance peak at 350 MHz, 3× over target" and traces it straight back to two decoupling tiers handing off badly.</div>
+
+    <p>Mitigation options, in rough order of preference: spread capacitor values gradually rather than jumping decades, add resistive damping (some parts are sold as "controlled-ESR" specifically to blunt this peak), or — the modern fix — <b>use many capacitors of the same value</b> instead of a few of different values. $N$ identical parts in parallel leave the SRF unchanged (their $L$ shrinks by $N$ and their $C$ grows by $N$, so the product $LC$ — and hence SRF — is invariant) but divide ESR by $N$, lowering the impedance floor everywhere; they don't create a competing resonance because there's no second, mismatched LC tank to fight the first.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: the "Myth of Three Capacitor Values"</span>
+    Older PI folklore says every rail needs "10 µF, 1 µF, and 0.1 µF" caps to cover the spectrum. That rule dates to 1970s-era through-hole capacitors, where <b>package size scaled with capacitance</b>, so bigger-value parts really did carry more series inductance. Modern surface-mount MLCCs break that link: <b>a 10 µF and a 0.1 µF part in the same case size (e.g. both 0402) have essentially identical ESL</b>, because the inductance comes from the package geometry, not the dielectric inside it. Blindly following the old three-value ritual with modern parts buys you very little extra bandwidth and actively invites the anti-resonance problem above. The current best practice is the opposite: pick one or two case sizes, and parallel <i>many same-value</i> parts of each to get both low impedance and low effective inductance without introducing a second resonance to fight.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why paralleling mismatched caps produces a peak, algebraically</summary><div>
+    <p>For two branches in parallel, $Z_{par}=\dfrac{Z_1 Z_2}{Z_1+Z_2}$. Write each branch above its own SRF-dominated region loosely as reactance-dominated: near the anti-resonance frequency, cap 1 (the larger-value, lower-SRF part) is already above its own SRF and looks inductive, $Z_1\approx j\omega L_1$, while cap 2 (the smaller-value, higher-SRF part) is still below its SRF and looks capacitive, $Z_2\approx 1/(j\omega C_2)$. Substituting:</p>
+    <p>$$Z_{par}\approx\frac{(j\omega L_1)\left(\frac{1}{j\omega C_2}\right)}{j\omega L_1+\frac{1}{j\omega C_2}} = \frac{L_1/C_2}{j\omega L_1+\frac{1}{j\omega C_2}}$$</p>
+    <p>The denominator is exactly the reactance of a series $L_1$–$C_2$ combination — which passes through zero at $f=\frac{1}{2\pi\sqrt{L_1 C_2}}$. As the denominator's magnitude collapses toward zero, $Z_{par}$'s magnitude <i>blows up</i> — a parallel resonance, not a series one. Only the finite ESR of each branch (which this approximation dropped) keeps the peak finite; more ESR (or more, same-value branches that never set up this competing L-C pair in the first place) is exactly what tames it.</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Single-cap impedance: the R-L-C V-curve <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Anti-resonance of paralleled caps <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ---------- tiny complex-number helpers: {re, im} ---------- */
+  function cAdd(a,b){ return {re:a.re+b.re, im:a.im+b.im}; }
+  function cInv(a){ const d=a.re*a.re+a.im*a.im; return {re:a.re/d, im:-a.im/d}; }
+  function cAbs(a){ return Math.sqrt(a.re*a.re+a.im*a.im); }
+
+  /* series R-L-C branch impedance at frequency f (Hz) */
+  function zRLC(f, R, L, C) {
+    const w = 2*Math.PI*f;
+    return { re: R, im: w*L - 1/(w*C) };
+  }
+
+  /* ============ Demo 1: single-cap impedance ============ */
+  (function(){
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const cE   = makeCtrl(ctrls, {label:"Capacitance C", min:-9, max:-3, step:0.02, value:-7,
+                   fmt:v => eng(Math.pow(10,v),"F")});
+    const rE   = makeCtrl(ctrls, {label:"ESR", min:-3, max:0, step:0.02, value:-2,
+                   fmt:v => eng(Math.pow(10,v),"Ω")});
+    const lNh  = makeCtrl(ctrls, {label:"Mounted ESL", min:0.2, max:5, step:0.05, value:1.0, unit:"nH"});
+
+    function draw() {
+      const C = Math.pow(10, cE.get());
+      const R = Math.pow(10, rE.get());
+      const L = lNh.get() * 1e-9;
+      const srf = 1/(2*Math.PI*Math.sqrt(L*C));
+
+      const p = new Plot(canvas, {xmin:1e4, xmax:1e10, ymin:1e-4, ymax:1e3, xlog:true, ylog:true,
+                                    xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      const xs=[], ys=[];
+      for (let e = 4; e <= 10; e += 0.02) {
+        const f = Math.pow(10,e);
+        xs.push(f); ys.push(cAbs(zRLC(f,R,L,C)));
+      }
+      p.trace(xs, ys, "#4fc3f7", 2.5);
+      p.vline(srf, "#ffb74d", [6,4]);
+      p.hline(R, "#8391ab", [3,3]);
+      p.label(srf*1.15, R*2.5, "SRF", "#ffb74d");
+      p.label(3e4, R*1.4, "C-limited", "#4fc3f7");
+      p.label(srf*3, R*1.15, "ESR floor", "#8391ab");
+      p.label(2e9, cAbs(zRLC(5e9,R,L,C))*0.5, "L-limited", "#4fc3f7");
+
+      const zAt100M = cAbs(zRLC(1e8,R,L,C));
+      out.innerHTML = `SRF = <b>${eng(srf,"Hz")}</b> &nbsp; min |Z| (= ESR) = <b>${eng(R,"Ω")}</b> &nbsp; `
+                     + `|Z| at 100 MHz = <b>${eng(zAt100M,"Ω")}</b>`;
+    }
+    cE.onInput(draw); rE.onInput(draw); lNh.onInput(draw);
+    draw();
+  })();
+
+  /* ============ Demo 2: anti-resonance of paralleled caps ============ */
+  (function(){
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const c1E   = makeCtrl(ctrls, {label:"Cap 1 (C<sub>1</sub>)", min:-9, max:-3, step:0.02, value:-6,
+                   fmt:v => eng(Math.pow(10,v),"F")});
+    const c2E   = makeCtrl(ctrls, {label:"Cap 2 (C<sub>2</sub>)", min:-9, max:-3, step:0.02, value:-7,
+                   fmt:v => eng(Math.pow(10,v),"F")});
+    const lNh   = makeCtrl(ctrls, {label:"Shared mounted ESL", min:0.2, max:5, step:0.05, value:1.0, unit:"nH"});
+    const rBase = makeCtrl(ctrls, {label:"Base ESR (each cap)", min:1, max:50, step:1, value:8, unit:"mΩ"});
+    const rDamp = makeCtrl(ctrls, {label:"Extra ESR damping", min:0, max:300, step:5, value:0, unit:"mΩ"});
+    const mode  = makeCtrl(ctrls, {label:"Mode", min:0, max:1, step:1, value:0,
+                   fmt:v => v < 0.5 ? "Mismatched pair" : "N identical caps"});
+    const nCaps = makeCtrl(ctrls, {label:"N (identical-caps mode)", min:2, max:20, step:1, value:6, unit:""});
+
+    function findPeak(xs, ys) {
+      let maxV = -Infinity, maxI = 0;
+      for (let i=0;i<ys.length;i++) if (ys[i] > maxV) { maxV = ys[i]; maxI = i; }
+      // crude -3dB (÷√2) bandwidth Q estimate around the peak
+      const half = maxV/Math.SQRT2;
+      let lo = xs[0], hi = xs[xs.length-1];
+      for (let i=maxI;i>=0;i--) if (ys[i] <= half) { lo = xs[i]; break; }
+      for (let i=maxI;i<ys.length;i++) if (ys[i] <= half) { hi = xs[i]; break; }
+      const q = (hi > lo) ? xs[maxI]/(hi-lo) : NaN;
+      return { f: xs[maxI], z: maxV, q };
+    }
+
+    function draw() {
+      const C1 = Math.pow(10, c1E.get());
+      const C2 = Math.pow(10, c2E.get());
+      const L  = lNh.get() * 1e-9;
+      const R  = rBase.get()/1000 + rDamp.get()/1000;
+      const isN = mode.get() > 0.5;
+      const N  = nCaps.get();
+
+      const srf1 = 1/(2*Math.PI*Math.sqrt(L*C1));
+      const srf2 = 1/(2*Math.PI*Math.sqrt(L*C2));
+
+      const p = new Plot(canvas, {xmin:1e4, xmax:1e9, ymin:1e-4, ymax:10, xlog:true, ylog:true,
+                                    xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      const x1=[],y1=[], x2=[],y2=[], xpar=[],ypar=[];
+      for (let e = 4; e <= 9; e += 0.015) {
+        const f = Math.pow(10,e);
+        const Z1 = zRLC(f,R,L,C1);
+        const Z2 = zRLC(f,R,L,C2);
+        x1.push(f); y1.push(cAbs(Z1));
+        x2.push(f); y2.push(cAbs(Z2));
+        let Zp;
+        if (isN) {
+          // N identical branches of value C1 in parallel = single branch / N
+          Zp = cAbs(Z1)/N;
+        } else {
+          const Ypar = cAdd(cInv(Z1), cInv(Z2));
+          Zp = cAbs(cInv(Ypar));
+        }
+        xpar.push(f); ypar.push(Zp);
+      }
+
+      p.trace(x1, y1, "#66bb6a", 1.5);
+      if (!isN) p.trace(x2, y2, "#ffb74d", 1.5);
+      p.trace(xpar, ypar, "#4fc3f7", 3);
+
+      p.label(1.5e4, y1[0]*1.3, "cap 1 alone", "#66bb6a");
+      if (!isN) p.label(1.5e4, y2[0]*0.6, "cap 2 alone", "#ffb74d");
+      p.label(1.5e4, ypar[0]*1.6, "parallel combo", "#4fc3f7");
+
+      if (isN) {
+        out.innerHTML = `${N} identical ${eng(C1,"F")} caps in parallel: no competing resonance — `
+          + `floor drops to <b>${eng(R/N,"Ω")}</b> (ESR/N). SRF stays at <b>${eng(srf1,"Hz")}</b> `
+          + `(L shrinks by N, C grows by N, so LC — and SRF — is unchanged; only the floor improves).`;
+      } else {
+        // the anti-resonance sits between the two individual SRFs; the low-frequency
+        // edge of the sweep can be even higher (both caps still capacitive there), so
+        // restrict the peak search to the window between srf1 and srf2 specifically.
+        const lo = Math.min(srf1, srf2), hi = Math.max(srf1, srf2);
+        const xw = [], yw = [];
+        for (let i = 0; i < xpar.length; i++) {
+          if (xpar[i] >= lo && xpar[i] <= hi) { xw.push(xpar[i]); yw.push(ypar[i]); }
+        }
+        const peak = xw.length ? findPeak(xw, yw) : { f: NaN, z: NaN, q: NaN };
+        out.innerHTML = `Cap 1 SRF = <b>${eng(srf1,"Hz")}</b>, Cap 2 SRF = <b>${eng(srf2,"Hz")}</b>. `
+          + `Anti-resonant peak: <b>${eng(peak.z,"Ω")}</b> at <b>${eng(peak.f,"Hz")}</b> `
+          + `(between the two SRFs), estimated Q ≈ <b>${isFinite(peak.q) ? peak.q.toFixed(1) : "—"}</b>.`;
+      }
+    }
+    c1E.onInput(draw); c2E.onInput(draw); lNh.onInput(draw);
+    rBase.onInput(draw); rDamp.onInput(draw); mode.onInput(draw); nCaps.onInput(draw);
+    draw();
+  })();
+
+  /* ============ quiz ============ */
+  renderQuiz("quiz1", [
+    {q:"A capacitor has C = 100 nF and total mounted ESL = 1 nH. What is its SRF?",
+     num:15.9, tol:1.5, unit:"MHz",
+     why:"SRF = 1/(2π√(LC)) = 1/(2π√(1nH·100nF)) = 1/(2π√(1e-16)) ≈ 15.9 MHz."},
+    {q:"Above its self-resonant frequency, a real capacitor behaves electrically like —",
+     opts:["An ideal capacitor, just weaker", "A resistor equal to its ESR", "An inductor", "An open circuit"],
+     a:2,
+     why:"Above SRF the ωL term dominates the reactance, so |Z| rises with frequency exactly like an inductor — the part is no longer useful as a decoupler up there."},
+    {q:"For a modern MLCC mounted on a board, the high-frequency impedance is usually limited by —",
+     opts:["The dielectric material's loss tangent", "The capacitance value itself", "Mounting/loop (effective) inductance — pads, vias, spreading", "The capacitor's rated voltage"],
+     a:2,
+     why:"Body ESL plus via, pad, and current-spreading inductance — the mounting loop — typically dominates the total series inductance, often ~0.5–1 nH for a small MLCC regardless of its farad value."},
+    {q:"At the self-resonant frequency, |Z| of a real capacitor equals —",
+     opts:["Zero", "Its ESR", "Its ESL reactance", "Infinity"],
+     a:1,
+     why:"At SRF the inductive and capacitive reactances cancel exactly, leaving only the resistive part: |Z| = ESR."},
+    {q:"Paralleling two capacitors of very different value (e.g. 1 µF and 100 nF) risks —",
+     opts:["No effect — capacitance always adds cleanly with no side effects", "An anti-resonant impedance peak between their two SRFs", "A reduction in total capacitance", "Guaranteed lower ESR only"],
+     a:1,
+     why:"The lower-SRF (larger) cap's ESL resonates with the higher-SRF (smaller) cap's C, forming a parallel LC tank that peaks in impedance between the two SRFs."},
+    {q:"The best modern fix for anti-resonant peaking between decoupling tiers is to —",
+     opts:["Use as many different capacitor values as possible", "Use many capacitors of the same value (and/or add ESR damping) instead of a few disparate values", "Remove all but the largest capacitor", "Increase the trace length between caps"],
+     a:1,
+     why:"Same-value parts in parallel just lower the impedance floor without creating a second, mismatched L-C pair to resonate against; controlled-ESR parts can further damp any residual peak."},
+    {q:"The classic \"three capacitor values\" (10 µF/1 µF/0.1 µF) rule fails on modern boards because —",
+     opts:["Modern capacitors have no ESR at all", "Same-case-size modern MLCCs have essentially the same ESL regardless of capacitance, so the old size-to-inductance logic no longer applies", "Modern rails no longer need any decoupling", "0.1 µF capacitors are no longer manufactured"],
+     a:1,
+     why:"The rule assumed package size (and hence inductance) scaled with capacitance, as with 1970s through-hole parts. Same-size modern MLCCs of very different capacitance share nearly identical mounted ESL."},
+    {q:"What is |Z| of a 0.5 nH ESL alone at 200 MHz?",
+     num:0.63, tol:0.06, unit:"Ω",
+     why:"|Z_L| = ωL = 2π(2×10⁸)(0.5×10⁻⁹) ≈ 0.63 Ω."}
+  ], "Decoupling caps quick check");
+});
+</script>
+</body>
+</html>

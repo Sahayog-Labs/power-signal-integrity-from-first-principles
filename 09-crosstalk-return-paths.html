@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9. Crosstalk & Return Paths — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="09-crosstalk-return-paths.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part II · The Interconnect</span>
+    <h1>9. Crosstalk &amp; Return Paths</h1>
+    <p class="subtitle">Understand why neighboring traces talk to each other, and why the return current — the half of every signal loop everyone forgets — decides how loud that conversation is.</p>
+
+    <h2>The coupling mechanism</h2>
+    <p>Run two traces close together and they couple through two independent physical mechanisms: <strong>mutual capacitance</strong> $C_m$ (the aggressor's changing voltage capacitively injects displacement current into the victim) and <strong>mutual inductance</strong> $L_m$ (the aggressor's changing current magnetically induces a voltage in the victim's loop). Both scale with how close the traces are and how much length they run in parallel (the "coupled length").</p>
+    <p>The coupling shows up differently depending on where you look along the victim trace:</p>
+    <ul>
+      <li><strong>Near-end crosstalk (NEXT)</strong> appears at the end of the victim trace nearest the aggressor's driver — it builds up continuously as the aggressor's edge propagates past, and (for a long-enough coupled region) saturates at a level set purely by the local coupling geometry, independent of coupled length.</li>
+      <li><strong>Far-end crosstalk (FEXT)</strong> appears at the victim's far end, and unlike NEXT it keeps growing with coupled length and gets worse with faster edges — because it's fundamentally a difference between two coupling paths (electric vs magnetic) that only cancel out for a symmetric geometry.</li>
+    </ul>
+    <p>That symmetry point matters: on a <strong>stripline</strong> (a trace symmetrically sandwiched between two reference planes), the electric and magnetic coupling paths are balanced and FEXT theoretically <strong>cancels</strong>. On a <strong>microstrip</strong> (trace on the outer layer, plane only below), the field is asymmetric — more of it lives in air above than dielectric below — so $C_m$ and $L_m$ don't cancel and real FEXT remains. This is one reason dense, fast buses (HBM, high-speed backplanes) are often routed in stripline layers when the layer budget allows it.</p>
+
+    <h2>Return paths: the most important intuition in this course</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea — return current follows the path of least impedance, not least resistance</span>
+      Current is a <strong>loop</strong> (page 1's foundational idea) — the "return" current in the reference plane is just as real and just as necessary as the current in the signal trace. At <strong>DC</strong>, that return current spreads out to minimize resistance, filling the plane broadly. But at <strong>signal frequencies</strong>, the $\omega L$ term of the plane's impedance dominates, and the return current rearranges itself to minimize <em>loop inductance</em> instead — which means it <strong>concentrates directly underneath the signal trace</strong>, tracking it like a shadow. The higher the frequency, the tighter that shadow hugs the trace.
+    </div>
+    <p>Why does minimizing loop inductance pull the return current directly under the trace? Loop inductance grows with the loop's enclosed area — the farther apart the go and return paths are, the bigger the loop, the bigger $L$. At high frequency, any return path that strays from directly under the trace enlarges the loop and (because impedance $=\sqrt{R^2+(\omega L)^2}$ with $\omega L\gg R$) costs far more in impedance than the small resistance saved by spreading out. The plane "solves" this trade-off automatically, redistributing current to hug the trace.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception #1</span>
+      "Ground is a single ideal 0 V node." In reality, a reference plane has finite, structured impedance and carries real, spatially-varying current. Treating it as a perfect equipotential is exactly the assumption that lets engineers accidentally route a trace over a plane split and be surprised when it fails.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception #2</span>
+      "Return current spreads out evenly under a trace." At signal frequencies it does the opposite — it hugs the trace tightly. If you gap or split the reference plane directly under a trace, you force that concentrated return current to <strong>detour</strong> around the gap, which suddenly and dramatically enlarges the loop area. The result is a spike in loop inductance, extra ringing/reflections at the discontinuity, and increased radiated EMI — this single mistake (routing a signal over a plane split) is one of the most common and most damaging PCB layout errors.</div>
+
+    <h2>Ground bounce: what a shared return inductance costs you</h2>
+    <p>When several outputs switch simultaneously and share a common return inductance $L$ (through a package lead, a via, a connector pin), the changing total current through that shared inductance produces a voltage $V=L\,di/dt$ that appears as noise on every signal referenced to that "ground" — this is <strong>simultaneous switching noise (SSN)</strong>, colloquially <strong>ground bounce</strong>.</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — ground bounce estimate</span>
+      $$\%\text{noise} \approx 2\%\ \text{per aggressor} \times \frac{L\,[\text{nH}]}{t_r\,[\text{ns}]}$$
+      Using the generic return-path inductance figure carried throughout this course, <strong>≈10 nH/in</strong>, a shared return path just a fraction of an inch long, driven by several fast simultaneous switching outputs (SSOs), easily produces tens to hundreds of millivolts of bounce.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — SSO ground bounce</span>
+      Eight I/O drivers (SSOs) share 2 nH of common return inductance. Each output switches 20 mA in 0.5 ns, so the combined $di/dt$ seen by that shared inductance (all eight switching together) is $8\times20\,\text{mA}/0.5\,\text{ns}=320\,\text{mA}/0.5\,\text{ns}=0.64\,\text{A/ns}$. $$V = L\frac{di}{dt} = 2\,\text{nH}\times0.64\,\text{A/ns} = 1.28\ \text{V}$$ Over a volt of bounce on a shared return — enough to corrupt neighboring low-swing signals referenced to that same "ground." This is exactly why modern high-pin-count packages spend enormous engineering effort on dedicated, low-inductance ground/power via arrays rather than sharing a handful of return pins across dozens of switching outputs.</div>
+
+    <h2>Mitigation: the practical playbook</h2>
+    <ul>
+      <li><strong>3W spacing rule.</strong> Route parallel traces with center-to-center spacing $\geq3\times$ trace width $W$ (i.e. edge-to-edge spacing $\gtrsim2W$) — this alone knocks coupled flux down substantially versus tightly-packed routing.</li>
+      <li><strong>Tight, continuous reference plane.</strong> Route every fast signal directly over an unbroken reference plane; never let it cross a split or a gap.</li>
+      <li><strong>Guard traces — with stitching vias.</strong> A grounded guard trace between aggressor and victim helps only if it is actually stitched to the reference plane with vias at regular intervals (roughly every $\lambda/20$ of the highest frequency of concern); an unstitched guard trace just floats at some intermediate potential and does little at high frequency, because it has no low-inductance path of its own back to the reference plane.</li>
+      <li><strong>Differential routing.</strong> Keep the pair's own return current largely balanced between the two conductors (see page 10) — differential pairs are inherently less prone to radiating and less sensitive to common-mode coupling.</li>
+      <li><strong>Shorter parallel runs, orthogonal routing on adjacent layers.</strong> Minimize coupled length; where two busy layers must cross, route them at 90° to each other rather than parallel, which minimizes coupled length to almost nothing.</li>
+    </ul>
+    <p>As a sanity-check far-field figure of merit: radiated field from a small current loop is roughly $E\approx0.4\ \mu\text{V/m}$ per µA of loop current per MHz of frequency, measured at 3 m — useful for a back-of-envelope EMI check once you know your loop current and switching frequency content.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Crosstalk vs spacing &amp; coupled length <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <h2>Watching the return current move</h2>
+    <p>The clearest way to internalize "return current hugs the trace at high frequency, and a plane gap forces a costly detour" is to watch it happen. The demo below sweeps frequency and lets you toggle a plane gap directly under the trace.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Return-current path visualizer <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="300"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <div class="box key"><span class="box-title">🔑 Nvidia-relevant example</span>
+      A B200-class GPU package delivers 800+ A across 15–25 separate power rails through a dense forest of package and board vias sitting only fractions of a millimeter from equally dense HBM and SerDes signal escapes. If a power/ground via pattern forces a signal's return path to detour — even briefly, even by a small amount — the loop inductance spike shows up simultaneously as ground bounce injected onto the rail (worsening the very PDN noise budget covered in Part IV) and as crosstalk/EMI on neighboring signals. This is why GPU package and board co-design treats routing keep-outs around power via fields, and continuous reference planes under every high-speed escape, as a hard rule rather than a suggestion.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why "minimum loop inductance" beats "minimum resistance" at high frequency</summary><div>
+      <p>Model the plane as a set of parallel conducting paths at different lateral offsets from directly-under-the-trace, each with some resistance per unit length $r$ and self/mutual inductance that increases with lateral distance $y$ from the trace (larger loop area, more enclosed flux). The plane's real current distribution is whatever minimizes total dissipated + reactive impedance for the actual signal spectrum. For a sinusoidal current at angular frequency $\omega$, a path at offset $y$ presents impedance magnitude</p>
+      <p>$$|Z(y)| \approx \sqrt{r(y)^2 + \big(\omega L(y)\big)^2}$$</p>
+      <p>At low $\omega$, $r$ dominates and the plane current genuinely spreads out to find the lowest-resistance (widest) path, because $\omega L$ is negligible. As $\omega$ grows, $\omega L(y)$ for any path with significant lateral offset quickly overwhelms $r(y)$, so those paths become high impedance and effectively "close off" — current is squeezed into the lowest-$L(y)$ paths, i.e. those directly beneath the trace, where the loop area (and hence $L$) is smallest. This crossover from resistance-limited to inductance-limited behavior happens at a frequency where $\omega L(y)\sim r(y)$ for the outer paths — typically well below 1 MHz for ordinary plane copper, which is why "return current hugs the trace" is essentially always true for any real digital or RF signal, not just at GHz.</p>
+    </div></details>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ================= DEMO 1: crosstalk vs spacing ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const spacing = makeCtrl(ctrls, { label: "Spacing (edge-to-edge)", min: 0.5, max: 5, step: 0.1, value: 1.5, unit: "× W" });
+    const clen = makeCtrl(ctrls, { label: "Coupled length", min: 0.1, max: 10, step: 0.1, value: 3, unit: "in" });
+    const tr = makeCtrl(ctrls, { label: "Aggressor edge rate t<sub>r</sub>", min: 0.02, max: 1, step: 0.01, value: 0.2, unit: "ns" });
+    const height = makeCtrl(ctrls, { label: "Dielectric height above plane", min: 3, max: 20, step: 0.5, value: 6, unit: "mil" });
+
+    const NEXT_K0 = 25;   // % max NEXT coupling coefficient
+    const FEXT_K = 0.3;   // FEXT scale coefficient
+
+    function decayConst(h) { return 0.5 + h / 10; } // s0 in units of W; larger h -> slower decay -> more coupling at given spacing
+
+    function nextPct(s, h) {
+      const s0 = decayConst(h);
+      return Math.min(100, NEXT_K0 * Math.exp(-s / s0));
+    }
+    function fextPct(s, Lc, trns, h) {
+      const s0 = decayConst(h);
+      return Math.min(100, FEXT_K * Lc * (1 / trns) * Math.exp(-s / s0));
+    }
+
+    function draw() {
+      const s = spacing.get(), Lc = clen.get(), Tr = tr.get(), H = height.get();
+
+      const xs = [], yNext = [], yFext = [];
+      for (let sv = 0.5; sv <= 5; sv += 0.05) {
+        xs.push(sv);
+        yNext.push(nextPct(sv, H));
+        yFext.push(fextPct(sv, Lc, Tr, H));
+      }
+      const p = new Plot(canvas, { xmin: 0.5, xmax: 5, ymin: 0, ymax: Math.max(30, Math.max(...yNext, ...yFext) * 1.15), xlabel: "spacing (× trace width W)", ylabel: "coupling (% of aggressor swing)" });
+      p.clear(); p.grid();
+      p.trace(xs, yNext, "#4fc3f7", 2.2);
+      p.trace(xs, yFext, "#ffb74d", 2.2);
+      p.vline(3, "#8391ab", [4, 4]);
+      p.label(3.05, p.o.ymax * 0.95, "3W rule", "#8391ab");
+      p.vline(s, "#ef5350", [2, 2]);
+
+      const nAtS = nextPct(s, H), fAtS = fextPct(s, Lc, Tr, H);
+      out.innerHTML =
+        `<span style="color:#4fc3f7">■ NEXT</span> &nbsp; <span style="color:#ffb74d">■ FEXT</span><br>` +
+        `At ${s.toFixed(1)}W spacing: NEXT ≈ <b>${nAtS.toFixed(1)}%</b>, FEXT ≈ <b>${fAtS.toFixed(1)}%</b> of aggressor swing`;
+    }
+    [spacing, clen, tr, height].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ================= DEMO 2: return-current path visualizer ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const freq = makeCtrl(ctrls, { label: "Frequency", min: 3, max: 9, step: 0.02, value: 6, fmt: v => eng(Math.pow(10, v), "Hz") });
+    const gap = makeCtrl(ctrls, { label: "Plane gap under trace?", min: 0, max: 1, step: 1, value: 0, fmt: v => v ? "Yes" : "No" });
+
+    function draw() {
+      const f = Math.pow(10, freq.get());
+      const hasGap = gap.get() === 1;
+
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 600, h = 280;
+      const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = h + "px"; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+
+      const planeY = h * 0.62, planeH = 26;
+      const traceY = h * 0.28, traceH = 8;
+      const cx = w / 2;
+
+      // trace
+      g.fillStyle = "#ffb74d";
+      g.fillRect(cx - 140, traceY, 280, traceH);
+      g.fillStyle = "#dce3f0"; g.font = "12px system-ui"; g.textAlign = "center";
+      g.fillText("signal trace", cx, traceY - 8);
+
+      // return band width narrows with frequency: widthFactor in [~0.12,1]
+      const widthFactor = Math.max(0.12, 1 / (1 + Math.sqrt(f / 1e5)));
+      const maxHalfW = 210, minHalfW = 18;
+      const halfW = minHalfW + (maxHalfW - minHalfW) * widthFactor;
+
+      // plane base
+      g.fillStyle = "#243049";
+      g.fillRect(cx - 260, planeY, 520, planeH);
+
+      const gapW = 40;
+      if (hasGap) {
+        g.clearRect(cx - gapW / 2, planeY, gapW, planeH);
+        g.strokeStyle = "#ef5350"; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+        g.strokeRect(cx - gapW / 2, planeY, gapW, planeH);
+        g.setLineDash([]);
+      }
+
+      // return current density band
+      const grad = g.createLinearGradient(cx - halfW, 0, cx + halfW, 0);
+      grad.addColorStop(0, "rgba(79,195,247,0)");
+      grad.addColorStop(0.5, "rgba(79,195,247,0.7)");
+      grad.addColorStop(1, "rgba(79,195,247,0)");
+      g.fillStyle = grad;
+      g.fillRect(cx - halfW, planeY - 2, halfW * 2, planeH + 4);
+
+      let loopMultiplier = 1;
+      if (hasGap) {
+        // draw detour arcs around the gap
+        g.strokeStyle = "#4fc3f7"; g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(cx - gapW / 2, planeY + planeH / 2);
+        g.quadraticCurveTo(cx - gapW / 2, planeY + planeH + 40, cx, planeY + planeH + 40);
+        g.quadraticCurveTo(cx + gapW / 2, planeY + planeH + 40, cx + gapW / 2, planeY + planeH / 2);
+        g.stroke();
+        loopMultiplier = 6 + gapW / 10;
+      }
+
+      g.fillStyle = "#93a0b8"; g.font = "11px Consolas, monospace"; g.textAlign = "center";
+      g.fillText(hasGap ? "return current forced to detour around gap" : "return current band under trace", cx, planeY + planeH + (hasGap ? 62 : 20));
+
+      const lengthIn = 1; // reference 1-inch segment
+      const Lloop = 10e-9 * lengthIn * loopMultiplier; // generic 10 nH/in baseline scaled by detour
+
+      out.innerHTML = `f = <b>${eng(f, "Hz")}</b> &nbsp; return-band width ≈ <b>${(widthFactor * 100).toFixed(0)}%</b> of low-frequency spread &nbsp; ` +
+        `L<sub>loop</sub> (1 in segment) ≈ <b>${eng(Lloop, "H")}</b>${hasGap ? " <span style=\"color:#ef5350\">(gap detour!)</span>" : ""}`;
+    }
+    [freq, gap].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* -------- quiz -------- */
+  renderQuiz("quiz1", [
+    { q: "At high frequency, return current in a reference plane", opts: ["spreads out evenly across the whole plane", "concentrates directly under the signal trace", "flows only at the board edges", "disappears entirely"], a: 1,
+      why: "Minimizing loop inductance (not resistance) dominates at high frequency, pulling return current directly beneath the trace." },
+    { q: "FEXT ideally cancels on", opts: ["microstrip", "symmetric stripline", "any single-ended trace", "a trace with no reference plane"], a: 1,
+      why: "Symmetric stripline balances the electric and magnetic coupling paths, so far-end crosstalk theoretically cancels." },
+    { q: "The \"3W rule\" refers to", opts: ["edge-to-edge spacing equal to the trace width", "center-to-center spacing ≈ 3× trace width (≈2W edge-to-edge)", "3 W of power dissipation limit", "a 3-layer stackup minimum"], a: 1,
+      why: "3W is a center-to-center spacing rule, equivalent to roughly 2W edge-to-edge, that substantially cuts coupled flux." },
+    { q: "Using the 2%·(nH/tr) ground bounce rule: L=2 nH, di/dt corresponds to 40 mA over 0.5 ns. Estimate the bounce voltage.", num: 160, tol: 20, unit: "mV",
+      why: "$V=L\\,di/dt = 2\\text{nH}\\times(40\\text{mA}/0.5\\text{ns}) = 2\\times10^{-9}\\times8\\times10^{7} = 0.16\\,\\text{V} = 160$ mV." },
+    { q: "Gapping the reference plane directly under a trace", opts: ["has no effect on signal integrity", "increases loop inductance and causes EMI/reflections", "always improves impedance control", "only matters for DC signals"], a: 1,
+      why: "It forces the concentrated high-frequency return current to detour, enlarging the loop and increasing inductance, ringing, and radiated emissions." },
+    { q: "NEXT (near-end crosstalk) appears at", opts: ["the aggressor's near (driving) end", "the aggressor's far end only", "the middle of the coupled region", "a random location"], a: 0,
+      why: "NEXT builds up and is observed at the driving end of the aggressor/victim pair." },
+    { q: "Using %noise ≈ 2%·(nH/tr[ns]) per aggressor, with 1 aggressor, L=1.5 nH, tr=0.5 ns, estimate %noise.", num: 6, tol: 1, unit: "%",
+      why: "$2\\%\\times(1.5/0.5) = 2\\%\\times3 = 6\\%$." }
+  ], "Crosstalk & return paths check");
+});
+</script>
+</body>
+</html>

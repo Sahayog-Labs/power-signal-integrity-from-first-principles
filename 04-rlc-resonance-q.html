@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RLC Resonance, Damping & Q — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="04-rlc-resonance-q.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part I · Foundations</span>
+    <h1>4. RLC Resonance, Damping & Q</h1>
+    <p class="subtitle">Learn why every capacitor, every PDN, and every ringing trace eventually boils down to one shape: an RLC impedance curve — and learn to read it.</p>
+
+    <h2>Resonance: energy sloshing between two tanks</h2>
+    <p>You now know two impedances: a capacitor's reactance $|Z_C|=1/(\omega C)$ falls as frequency rises, and an inductor's reactance $|Z_L|=\omega L$ rises as frequency rises ($\omega=2\pi f$ rad/s). Put an inductor, a capacitor, and a resistor in <b>series</b> and drive them with a sinusoid. The total impedance is the sum:</p>
+    <p>$$Z(\omega) = R + j\omega L + \frac{1}{j\omega C} = R + j\left(\omega L - \frac{1}{\omega C}\right)$$</p>
+    <p>The imaginary (reactive) part is the difference of two terms that move in opposite directions with frequency. At low frequency the capacitor's reactance dominates (huge and negative); at high frequency the inductor's reactance dominates (huge and positive). Somewhere in between, they are equal and opposite — the imaginary part is exactly zero, and all that's left is $R$:</p>
+    <p>$$\omega L = \frac{1}{\omega C} \;\;\Rightarrow\;\; \omega_0 = \frac{1}{\sqrt{LC}} \;\;\Rightarrow\;\; f_0 = \frac{1}{2\pi\sqrt{LC}}$$</p>
+    <p>This is the <b>resonant frequency</b>. At $f_0$, the series impedance collapses to its minimum possible value, $|Z|=R$ — a deep dip on an impedance-vs-frequency plot. Physically, energy is sloshing back and forth once per cycle between the capacitor's electric field and the inductor's magnetic field, exactly the way a pendulum trades potential energy for kinetic energy at its natural frequency. The resistor is the only thing dissipating energy; everything else is just exchanging it.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      Resonance isn't magic — it's just the frequency where the capacitor's and inductor's reactances cancel exactly, leaving only resistance. Series LC → impedance <b>minimum</b> at $f_0$. Parallel LC → impedance <b>maximum</b> at $f_0$. Memorize both; you will see these two shapes on every PDN and decoupling-cap plot for the rest of this course.</div>
+
+    <h2>Parallel resonance: the mirror image</h2>
+    <p>Put $R$, $L$, and $C$ in <b>parallel</b> instead, and admittances (not impedances) add:</p>
+    <p>$$\frac{1}{Z(\omega)} = \frac{1}{R} + j\omega C + \frac{1}{j\omega L} = \frac{1}{R} + j\left(\omega C - \frac{1}{\omega L}\right)$$</p>
+    <p>At the same $\omega_0=1/\sqrt{LC}$, the susceptance terms ($\omega C$ and $-1/(\omega L)$) cancel, leaving only $1/R$ — the admittance is at its <i>minimum</i>, which means the impedance $|Z|=R$ is at its <b>maximum</b>. Off resonance, the low-impedance branch (whichever of L or C is "winning" at that frequency) shorts the parallel combination out; at resonance neither branch shorts it, so a purely resistive, comparatively enormous impedance appears. This impedance <i>peak</i> is called <b>anti-resonance</b>, and it will become one of the most important — and most dangerous — shapes in power-integrity design (page 16): a peak in your rail's impedance means the rail looks like a comparatively poor voltage source at exactly that frequency.</p>
+
+    <div class="box rule"><span class="box-title">📏 Rule of thumb</span>
+      <b>Series LC → dip. Parallel LC → peak.</b> Both happen at the same $f_0=\dfrac{1}{2\pi\sqrt{LC}}$; only the topology decides whether that frequency is your friend (a low-impedance decoupling path) or your enemy (a high-impedance anti-resonance).</div>
+
+    <h2>Quality factor Q: how sharp, how ringy</h2>
+    <p>Q tells you how "peaky" the resonance is and, equivalently, how long the energy keeps sloshing before it dies out. For a series RLC:</p>
+    <p>$$Q = \frac{1}{R}\sqrt{\frac{L}{C}} = \frac{\omega_0 L}{R} = \frac{1}{\omega_0 R C}$$</p>
+    <p>Three equivalent ways to think about Q, all worth internalizing:</p>
+    <ul>
+      <li><b>Bandwidth view:</b> $Q = f_0/\Delta f_{3\text{dB}}$ — a high-Q resonance is narrow compared to its center frequency; a low-Q one is broad.</li>
+      <li><b>Energy view:</b> $Q = 2\pi\,\dfrac{\text{energy stored}}{\text{energy lost per cycle}}$ — high Q means very little energy leaks out per sloshing cycle, so the ringing persists a long time.</li>
+      <li><b>Geometry view:</b> $Q$ is set by $\sqrt{L/C}$ (the "characteristic impedance" of the tank) divided by the loss resistance $R$ — more L and less C relative to R makes a sharper, ringier resonance.</li>
+    </ul>
+    <p>High Q = a sharp spike that rings for many cycles once excited. Low Q = a broad, gentle bump that dies out almost immediately. Neither is inherently "good" — it depends entirely on what you're trying to do with the circuit.</p>
+
+    <h2>Damping regimes in the time domain</h2>
+    <p>Everything above was frequency-domain. The same physics shows up in the time domain as the RLC's natural (unforced) response, which has the form</p>
+    <p>$$v(t) \propto e^{-\alpha t}\cos(\omega_d t), \qquad \alpha = \frac{R}{2L}, \qquad \omega_d = \sqrt{\omega_0^2 - \alpha^2}$$</p>
+    <p>$\alpha$ is the decay rate (nepers/s) and $\omega_d$ is the damped ringing frequency (slightly below $\omega_0$ because damping "slows" the oscillation). Three regimes fall out depending on how big $R$ is relative to $2\sqrt{L/C}$:</p>
+    <ul>
+      <li><b>Underdamped</b> ($R < 2\sqrt{L/C}$, equivalently $Q>0.5$): the response rings — overshoots, oscillates, and decays.</li>
+      <li><b>Critically damped</b> ($R = 2\sqrt{L/C}$, $Q=0.5$): the fastest possible return to steady state with <i>no</i> overshoot — the textbook "ideal" transient.</li>
+      <li><b>Overdamped</b> ($R > 2\sqrt{L/C}$, $Q<0.5$): no ringing at all, but sluggish — it takes longer to settle than the critically damped case even though it never overshoots.</li>
+    </ul>
+
+    <details class="deepdive"><summary>🔬 Deep dive: deriving the natural response from the differential equation</summary><div>
+      <p>KVL around a series RLC with no source (just an initial charge on C or current in L) gives:</p>
+      <p>$$L\frac{d^2i}{dt^2} + R\frac{di}{dt} + \frac{i}{C} = 0$$</p>
+      <p>Try $i(t)=e^{st}$. Substituting gives the characteristic equation $Ls^2+Rs+1/C=0$, with roots</p>
+      <p>$$s = -\frac{R}{2L} \pm \sqrt{\left(\frac{R}{2L}\right)^2 - \frac{1}{LC}} = -\alpha \pm \sqrt{\alpha^2-\omega_0^2}$$</p>
+      <p>If $\alpha < \omega_0$ (underdamped), the term under the square root is negative, giving complex conjugate roots $s=-\alpha\pm j\omega_d$ with $\omega_d=\sqrt{\omega_0^2-\alpha^2}$. The general real solution is $i(t)=e^{-\alpha t}(A\cos\omega_d t + B\sin\omega_d t)$, which is exactly the decaying-cosine form above once you fold $A,B$ into a magnitude and phase. If $\alpha=\omega_0$ the roots are a repeated real root at $-\alpha$ (critical damping); if $\alpha>\omega_0$ the roots are two distinct real negative numbers (overdamped, a sum of two decaying exponentials, no oscillation at all).</p>
+    </div></details>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      Take $L=1$ nH, $C=100$ nF — realistic decoupling-cap-in-a-loop numbers. $$f_0=\frac{1}{2\pi\sqrt{10^{-9}\times10^{-7}}}=\frac{1}{2\pi\sqrt{10^{-16}}}=15.9\text{ MHz}$$
+      Add ESR $R=10\text{ m}\Omega$: $$Q=\frac{1}{R}\sqrt{\frac{L}{C}}=\frac{1}{0.01}\sqrt{\frac{10^{-9}}{10^{-7}}}=\frac{1}{0.01}\times0.1=10$$
+      A Q of 10 is a fairly sharp resonance. This is <i>exactly</i> the self-resonance of a real decoupling capacitor sitting in its mounting loop — you'll meet this same L, C, R triplet again on page 16 as the reason a "0.1 µF decoupling cap" is really a frequency-dependent impedance curve, not a fixed number.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "Resonance is always bad." Not true. In a power-delivery network, a resonance that is <b>resistive and low-Q</b> is perfectly fine — it just means the rail's impedance dips or bumps gently near that frequency. What actually hurts you is a <b>sharp, high-Q reactive peak</b> (anti-resonance) that rings when excited by a fast current transient, causing voltage droop that outlasts the transient itself. Adding resistance (ESR) to damp a peak is a deliberate design tool, not merely "loss to be minimized." You'll use this trade-off explicitly when picking decoupling capacitors.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Series vs. parallel RLC impedance <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <h2>Reading the impedance curve</h2>
+    <p>The demo above is the single most reused chart shape in this entire course. Drag $R$ down and watch the series dip get deeper and narrower (higher Q); drag it up and the dip fills in and broadens (lower Q, more damping). Flip to parallel and the same $L$, $C$, $R$ now produce a <i>peak</i> at the identical $f_0$ — same energy-storage elements, opposite topology, opposite behavior. This is the core vocabulary you need before touching a real PDN impedance plot.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Ringing in the time domain <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <p>Watch the same $L$, $C$ pair as you sweep $R$ from small to large: the waveform goes from many-cycle ringing (low R, high Q, underdamped), through the fastest clean settle with no overshoot (critical damping), to a sluggish crawl with no ringing at all (overdamped). This is precisely what an oscilloscope shows you when you probe an unterminated trace (page 07) or a PDN rail recovering from a load step (page 18) — the same math, three different physical contexts.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // ---------------- Demo 1: series vs parallel RLC impedance ----------------
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const topo = makeCtrl(ctrls, {label:"Topology (0=series, 1=parallel)", min:0, max:1, step:1, value:0,
+      fmt:v => v < 0.5 ? "Series (dip)" : "Parallel (peak)"});
+    const Lexp = makeCtrl(ctrls, {label:"L", min:-10, max:-7, step:0.02, value:-9,
+      fmt:v => eng(Math.pow(10,v), "H")});
+    const Cexp = makeCtrl(ctrls, {label:"C", min:-9, max:-4, step:0.02, value:-7,
+      fmt:v => eng(Math.pow(10,v), "F")});
+    const Rexp = makeCtrl(ctrls, {label:"R (ESR)", min:-3, max:1, step:0.02, value:-2,
+      fmt:v => eng(Math.pow(10,v), "Ω")});
+
+    function draw() {
+      const isParallel = topo.get() > 0.5;
+      const L = Math.pow(10, Lexp.get());
+      const C = Math.pow(10, Cexp.get());
+      const R = Math.pow(10, Rexp.get());
+      const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+      const Q = (1 / R) * Math.sqrt(L / C);
+
+      const p = new Plot(canvas, {xmin:1e4, xmax:1e10, ymin:1e-3, ymax:1e6, xlog:true, ylog:true,
+        xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      const xs = [], ys = [];
+      const N = 400;
+      for (let i = 0; i <= N; i++) {
+        const f = 1e4 * Math.pow(1e10/1e4, i/N);
+        const w = 2*Math.PI*f;
+        let Zre, Zim;
+        if (!isParallel) {
+          Zre = R; Zim = w*L - 1/(w*C);
+        } else {
+          // admittance sum then invert
+          const Gre = 1/R, Gim = w*C - 1/(w*L);
+          const Gmag2 = Gre*Gre + Gim*Gim;
+          Zre = Gre / Gmag2; Zim = -Gim / Gmag2;
+        }
+        const mag = Math.sqrt(Zre*Zre + Zim*Zim);
+        xs.push(f); ys.push(Math.max(mag, 1e-4));
+      }
+      p.trace(xs, ys, "#4fc3f7", 2.2);
+      p.vline(f0, "#ffb74d", [5,4]);
+      p.label(f0, 1e6*0.5, "f₀", "#ffb74d");
+
+      const ZatF0 = isParallel ? R : R; // both cases collapse to R at f0
+      out.innerHTML = `Topology: <b>${isParallel ? "Parallel (peak)" : "Series (dip)"}</b> &nbsp; `
+        + `f₀ = <b>${eng(f0,"Hz")}</b> &nbsp; Q = <b>${Q.toFixed(2)}</b> &nbsp; `
+        + `|Z| at f₀ = <b>${eng(ZatF0,"Ω")}</b> (${isParallel ? "maximum" : "minimum"})`;
+    }
+    [topo, Lexp, Cexp, Rexp].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- Demo 2: time-domain ringing ----------------
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const Lexp = makeCtrl(ctrls, {label:"L", min:-10, max:-7, step:0.02, value:-9,
+      fmt:v => eng(Math.pow(10,v), "H")});
+    const Cexp = makeCtrl(ctrls, {label:"C", min:-9, max:-4, step:0.02, value:-7,
+      fmt:v => eng(Math.pow(10,v), "F")});
+    const Rexp = makeCtrl(ctrls, {label:"R (series)", min:-3, max:2, step:0.02, value:-2,
+      fmt:v => eng(Math.pow(10,v), "Ω")});
+
+    function draw() {
+      const L = Math.pow(10, Lexp.get());
+      const C = Math.pow(10, Cexp.get());
+      const R = Math.pow(10, Rexp.get());
+      const w0 = 1/Math.sqrt(L*C);
+      const f0 = w0/(2*Math.PI);
+      const alpha = R/(2*L);
+      const Rcrit = 2*Math.sqrt(L/C);
+      const Q = (1/R)*Math.sqrt(L/C);
+
+      let regime, wd;
+      if (alpha < w0*0.999) { regime = "Underdamped (rings)"; wd = Math.sqrt(w0*w0 - alpha*alpha); }
+      else if (Math.abs(alpha - w0) < w0*0.02) { regime = "Critically damped"; wd = 0; }
+      else { regime = "Overdamped (sluggish)"; wd = 0; }
+
+      // time axis: show ~8 natural periods
+      const T0 = 1/f0;
+      const tmax = 8*T0;
+      const p = new Plot(canvas, {xmin:0, xmax:tmax, ymin:-1.3, ymax:1.3,
+        xlabel:"time (s)", ylabel:"v(t) (normalized)"});
+      p.clear(); p.grid();
+
+      const xs = [], ys = [];
+      const N = 600;
+      let overshoot = 0;
+      for (let i = 0; i <= N; i++) {
+        const t = tmax * i / N;
+        let v;
+        if (alpha < w0*0.999) {
+          v = Math.exp(-alpha*t) * Math.cos(wd*t);
+        } else if (Math.abs(alpha - w0) < w0*0.02) {
+          v = (1 + w0*t) * Math.exp(-w0*t);
+        } else {
+          const s1 = -alpha + Math.sqrt(alpha*alpha - w0*w0);
+          const s2 = -alpha - Math.sqrt(alpha*alpha - w0*w0);
+          // solve for coefficients so v(0)=1, v'(0)=0
+          const A = s2/(s2-s1), B = -s1/(s2-s1);
+          v = A*Math.exp(s1*t) + B*Math.exp(s2*t);
+        }
+        if (v > overshoot) overshoot = v;
+        xs.push(t); ys.push(v);
+      }
+      p.trace(xs, ys, "#4fc3f7", 2);
+      p.hline(0, "#555", [4,4]);
+
+      const overshootPct = Math.max(0, (overshoot - 1) * 100);
+      out.innerHTML = `Regime: <b>${regime}</b> &nbsp; α = <b>${eng(alpha,"1/s")}</b> &nbsp; `
+        + `ω_d = <b>${eng(wd,"rad/s")}</b> &nbsp; overshoot ≈ <b>${overshootPct.toFixed(1)}%</b> &nbsp; `
+        + `R_crit = <b>${eng(Rcrit,"Ω")}</b> &nbsp; Q = <b>${Q.toFixed(2)}</b>`;
+    }
+    [Lexp, Cexp, Rexp].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- quiz ----------------
+  renderQuiz("quiz1", [
+    {q:"What is the resonant frequency $f_0$ for L = 10 nH, C = 1 nF?",
+     num:50.3, tol:3, unit:"MHz",
+     why:"$f_0=\\dfrac{1}{2\\pi\\sqrt{LC}}=\\dfrac{1}{2\\pi\\sqrt{10\\text{n}\\times1\\text{n}}}\\approx50.3\\text{ MHz}$."},
+    {q:"At resonance, a parallel LC circuit's impedance is at a...",
+     opts:["Minimum (short-like)", "Maximum (open-like)", "Exactly zero", "Undefined"], a:1,
+     why:"Parallel LC susceptances cancel at $\\omega_0$, leaving only $1/R$ in the admittance — a comparatively tiny admittance means a large impedance: a peak, also called anti-resonance."},
+    {q:"What is Q for a series RLC with L = 1 nH, C = 100 nF, R = 10 mΩ?",
+     num:10, tol:1,
+     why:"$Q=\\dfrac{1}{R}\\sqrt{L/C}=\\dfrac{1}{0.01}\\sqrt{10^{-9}/10^{-7}}=\\dfrac{1}{0.01}\\times0.1=10$."},
+    {q:"Raising the series resistance (ESR) of an RLC tank...",
+     opts:["Raises Q and sharpens the resonance", "Lowers Q and damps the peak/dip", "Has no effect on Q", "Only changes f₀, not Q"], a:1,
+     why:"$Q=\\frac{1}{R}\\sqrt{L/C}$ — Q is inversely proportional to R, so more resistance means a broader, more damped resonance."},
+    {q:"\"Critically damped\" describes a system that...",
+     opts:["Rings forever at constant amplitude", "Settles as fast as possible with no overshoot", "Never reaches steady state", "Has infinite Q"], a:1,
+     why:"Critical damping ($R=2\\sqrt{L/C}$, i.e. $\\alpha=\\omega_0$) is the boundary between ringing and sluggish behavior — the fastest settle without any overshoot."},
+    {q:"For a series RLC with R = 25 mΩ, what is $|Z|$ at $f_0$?",
+     num:25, tol:2, unit:"mΩ",
+     why:"At series resonance the reactive terms cancel exactly, so $|Z(f_0)|=R=25\\text{ m}\\Omega$."},
+    {q:"Which resonance type produces the impedance *peak* engineers call anti-resonance in a PDN?",
+     opts:["Series LC resonance", "Parallel LC resonance", "Neither — anti-resonance isn't a real phenomenon", "Only DC resistance matters"], a:1,
+     why:"Parallel (tank-circuit) resonance produces an impedance maximum — this is exactly the anti-resonance peak PDN designers must damp or avoid, covered in depth on page 16."}
+  ], "RLC resonance & Q quick check");
+});
+</script>
+</body>
+</html>

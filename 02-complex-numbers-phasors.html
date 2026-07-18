@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Complex Numbers & Phasors — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="02-complex-numbers-phasors.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part I · Foundations</span>
+    <h1>2. Complex Numbers &amp; Phasors</h1>
+    <p class="subtitle">By the end of this page you can manipulate complex numbers fluently, explain why phasors turn calculus into algebra, and state exactly when — and when not — this trick is valid.</p>
+
+    <h2>Why we need a new kind of number</h2>
+    <p>Capacitors and inductors obey differential equations: $i = C\,dv/dt$ for a capacitor, $v = L\,di/dt$ for an inductor. Solving circuits full of these with raw calculus is painful — every KVL/KCL loop turns into a differential equation, and combining them gets messy fast.</p>
+    <p>Here's the promise of this page: for the extremely common case of <strong>steady-state sinusoidal signals</strong>, complex numbers let us replace every derivative with a simple multiplication. The differential equations become ordinary algebra. This single trick — the phasor — is what makes impedance, $Z=j\omega L$, $Z=1/(j\omega C)$, and everything built on them (Parts II–IV of this course) tractable.</p>
+
+    <p>It's natural to feel suspicious of a number defined by "the square root of a negative number" — after all, no real number squares to $-1$. But treat $j$ the way you'd treat any new algebraic symbol: define its behavior by a rule ($j^2=-1$) and see if the resulting algebra is *consistent* and *useful*. It is spectacularly useful — modern electrical engineering, signal processing, and quantum mechanics all lean on it — and by the end of this page you'll be using it to solve real circuit problems, not just manipulating symbols.</p>
+
+    <h2>Complex numbers from scratch</h2>
+    <p>Define the imaginary unit $j$ (engineers use $j$, not $i$, to avoid clashing with current) by:</p>
+    <p>$$j = \sqrt{-1}, \qquad j^2 = -1$$</p>
+    <p>A general complex number in <strong>rectangular form</strong> is $z = a + jb$, where $a$ is the real part and $b$ is the imaginary part. You can picture $z$ as a point (or arrow) on a 2D plane — the real axis horizontal, the imaginary axis vertical. This picture is called the <strong>complex plane</strong>.</p>
+    <p>Addition and subtraction are componentwise: $(a+jb) \pm (c+jd) = (a\pm c) + j(b\pm d)$. Multiplication uses ordinary FOIL, with the rule $j^2=-1$:</p>
+    <p>$$(a+jb)(c+jd) = (ac - bd) + j(ad+bc)$$</p>
+    <p>Two more essential quantities: the <strong>magnitude</strong> (length of the arrow) and the <strong>angle</strong> (direction of the arrow):</p>
+    <p>$$|z| = \sqrt{a^2+b^2}, \qquad \theta = \operatorname{atan2}(b,a)$$</p>
+    <p>Together these give the <strong>polar form</strong>:</p>
+    <p>$$z = |z|\,e^{j\theta} = |z|(\cos\theta + j\sin\theta)$$</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — Euler's formula</span>
+      $$e^{j\theta} = \cos\theta + j\sin\theta$$
+      This single identity bridges algebra and geometry: it says a complex number of magnitude 1 at angle $\theta$ can be written as a pure exponential. It's the reason phasors work at all.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: where Euler's formula comes from</summary><div>
+      <p>Compare the Taylor (Maclaurin) series of $e^x$, $\cos\theta$, and $\sin\theta$ around 0:</p>
+      <p>$$e^x = 1 + x + \frac{x^2}{2!} + \frac{x^3}{3!} + \frac{x^4}{4!} + \cdots$$</p>
+      <p>Substitute $x=j\theta$ and use $j^2=-1, j^3=-j, j^4=1$ (the powers of $j$ cycle with period 4):</p>
+      <p>$$e^{j\theta} = 1 + j\theta - \frac{\theta^2}{2!} - j\frac{\theta^3}{3!} + \frac{\theta^4}{4!} + j\frac{\theta^5}{5!} - \cdots$$</p>
+      <p>Group the real terms (even powers) and imaginary terms (odd powers) separately:</p>
+      <p>$$\text{real: } 1 - \frac{\theta^2}{2!} + \frac{\theta^4}{4!} - \cdots = \cos\theta$$</p>
+      <p>$$\text{imaginary: } \theta - \frac{\theta^3}{3!} + \frac{\theta^5}{5!} - \cdots = \sin\theta$$</p>
+      <p>Exactly the Taylor series of $\cos\theta$ and $\sin\theta$. So $e^{j\theta}=\cos\theta+j\sin\theta$, term by term.</p>
+    </div></details>
+
+    <p>Multiplying two complex numbers in polar form is beautifully simple: <strong>magnitudes multiply, angles add</strong>. $z_1z_2 = |z_1||z_2|\,e^{j(\theta_1+\theta_2)}$. Multiplication by a complex number is a combined scale-and-rotate operation. In particular, multiplying by $j = 1\angle90°$ just rotates a phasor by $+90°$ without changing its length; multiplying by $-j$ rotates it $-90°$. Keep that in your back pocket — it's exactly how an inductor's voltage ends up $90°$ ahead of its current, and a capacitor's $90°$ behind (page 3).</p>
+
+    <p>One more piece of vocabulary you'll see constantly from here on: the <strong>complex conjugate</strong> of $z=a+jb$ is $\bar z = a-jb$ — same real part, flipped sign on the imaginary part. Geometrically, conjugation reflects the phasor across the real axis, which flips the sign of its angle while leaving its magnitude unchanged. Conjugates show up when computing power in AC circuits (average power involves $\Re\{\tilde V\tilde I^*\}$) and whenever you need to clear a complex number out of a denominator, since $z\bar z = a^2+b^2 = |z|^2$ is always real.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — rectangular ↔ polar</span>
+      Convert $z = 3+4j$ to polar form: $|z|=\sqrt{3^2+4^2}=5$, $\theta=\operatorname{atan2}(4,3)=53.13°$. So $z = 5\angle53.13°$.<br><br>
+      Convert $10\angle{-30°}$ to rectangular: $a = 10\cos(-30°) = 8.66$, $b = 10\sin(-30°) = -5$. So $z = 8.66 - 5j$.</div>
+
+    <p>Division works the mirror-image way: $z_1/z_2 = (|z_1|/|z_2|)\,e^{j(\theta_1-\theta_2)}$ — divide magnitudes, subtract angles. In rectangular form, division is a little more work (multiply top and bottom by the complex conjugate of the denominator, $\bar z = a - jb$, to clear the imaginary part from the denominator), which is precisely why engineers prefer to do multiplication and division in polar form and addition/subtraction in rectangular form — each operation is trivial in the form suited to it, and converting between the two forms with $|z|,\theta \leftrightarrow a,b$ is cheap.</p>
+
+    <h2>Phasors: turning calculus into algebra</h2>
+    <p>Any real sinusoid of amplitude $V$, angular frequency $\omega$ (rad/s; recall $\omega = 2\pi f$ where $f$ is in Hz), and phase $\phi$ can be written as:</p>
+    <p>$$v(t) = V\cos(\omega t + \phi) = \Re\{\,V e^{j\phi} e^{j\omega t}\,\}$$</p>
+    <p>The trick: define the <strong>phasor</strong> as the complex amplitude alone, $\tilde V = V e^{j\phi}$, and agree to always leave the rotating factor $e^{j\omega t}$ implicit. Every voltage and current in the circuit shares the same $\omega$ (steady state, one frequency), so that spinning factor is common to everything and can be carried silently in the background.</p>
+    <p>Here's why this is worth doing. Differentiate the full time-domain signal $V e^{j\phi}e^{j\omega t}$ with respect to time:</p>
+    <p>$$\frac{d}{dt}\Big(V e^{j\phi} e^{j\omega t}\Big) = j\omega\, V e^{j\phi} e^{j\omega t}$$</p>
+    <p>The derivative of the whole waveform is just the original waveform multiplied by $j\omega$. So in the phasor domain:</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — the phasor dictionary</span>
+      Differentiation in time ↦ multiply the phasor by $j\omega$. Integration in time ↦ divide the phasor by $j\omega$. A differential equation in $t$ becomes an algebraic equation in the phasor variables — no calculus required once you're in phasor land.</div>
+
+    <p>Why bother separating out the $e^{j\omega t}$ term at all, instead of just working with the full time-domain expression? Because once it's factored out, every voltage and current phasor in a linear, single-frequency circuit obeys the *same* algebraic relationships that plain resistor circuits obey — Ohm's law becomes $\tilde V = \tilde I Z$ with a complex $Z$, and KVL/KCL apply directly to the phasors. You get to reuse every series/parallel/divider trick from page 1, just with complex numbers standing in for real ones. That's the entire payoff: three lines of algebra replace what would otherwise be a differential equation to solve by hand.</p>
+
+    <h2>Reading a phasor</h2>
+    <p>A phasor's magnitude is the sinusoid's amplitude; its angle is the phase lead or lag relative to some reference (often the driving source). Since multiplying by $j$ rotates by $+90°$ and multiplying by $-j$ rotates by $-90°$, we can already predict, without any calculus: whatever gets multiplied by $j\omega$ in its governing equation will end up $90°$ ahead of its "partner" quantity, and whatever gets divided by $j\omega$ will end up $90°$ behind. On page 3 you'll see this play out exactly: an inductor's voltage leads its current by $90°$; a capacitor's current leads its voltage by $90°$ (equivalently, the capacitor's voltage lags).</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — combining phasors like resistors</span>
+      Suppose two circuit elements' phasor voltages need to be summed: $\tilde V_1 = 3\angle0°$ V and $\tilde V_2 = 4\angle90°$ V (note $4\angle90°=4j$). In rectangular form, $\tilde V_1 = 3+0j$ and $\tilde V_2 = 0+4j$, so the sum is simply $3+4j = 5\angle53.13°$ V — the same $3\text{-}4\text{-}5$ triangle from before, now doing real work: two signals $90°$ out of phase combine to a resultant whose magnitude is <em>not</em> the arithmetic sum $3+4=7$, but the Pythagorean combination $5$. This is exactly why, later on, quadrature (90°-separated) quantities like a capacitor's resistive and reactive parts don't add directly — they combine as a right triangle.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — phasors work for any signal</span>
+      This is one of the most common and costly mistakes in SI/PI work: phasors and impedances like $j\omega L$ or $1/(j\omega C)$ are valid <strong>only</strong> for a single-frequency sinusoid in <em>linear</em> circuits at <em>steady state</em>. You cannot take a digital rising edge — which is not a pure sinusoid — and plug it directly into $Z=j\omega L$ expecting a time-domain answer. A digital edge contains many frequencies at once (page 5, Fourier). The correct move is either (a) decompose the broadband signal into its sinusoidal components and use phasors on each one separately, then superpose, or (b) work directly in the time domain (e.g., the bounce diagrams of page 7). Mixing these up — applying single-frequency impedance formulas to a broadband transient — produces nonsense answers, and it's a favorite interview trap question.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Rotating phasor ↔ waveform <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>The left half shows the phasor as a rotating arrow in the complex plane; the right half traces its real-axis projection over time — literally $V\cos(\omega t+\phi)$. A sinusoid <em>is</em> the shadow of a spinning complex number.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Complex arithmetic playground <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Set two phasors $z_1$ and $z_2$ and pick an operation. Watch that multiplication adds the angles and multiplies the magnitudes, while division subtracts angles and divides magnitudes — geometry, not algebra-by-rote.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------- Demo 1: rotating phasor <-> waveform ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const mag = makeCtrl(ctrls, {label:"Magnitude V", min:0.2, max:2, step:0.05, value:1, unit:""});
+    const phs = makeCtrl(ctrls, {label:"Phase φ", min:-180, max:180, step:1, value:30, unit:"°"});
+    const frq = makeCtrl(ctrls, {label:"Frequency f", min:0.1, max:2, step:0.05, value:0.5, unit:""});
+
+    let t0 = performance.now();
+    let history = [];
+
+    function draw() {
+      const V = mag.get(), phiDeg = phs.get(), f = frq.get();
+      const phi = phiDeg * Math.PI / 180;
+      const now = performance.now();
+      const t = (now - t0) / 1000; // seconds
+      const omega = 2 * Math.PI * f;
+      const angle = omega * t + phi;
+      const re = V * Math.cos(angle), im = V * Math.sin(angle);
+
+      history.push([t, re]);
+      const tWindow = 8;
+      history = history.filter(p => t - p[0] <= tWindow);
+
+      // Left plot: complex plane, xrange [-2.2,2.2]
+      const pLeft = new Plot(canvas, {xmin:-2.2, xmax:2.2, ymin:-2.2, ymax:2.2, xlabel:"Re", ylabel:"Im"});
+      pLeft.o.pad = {l:50, r: canvas.clientWidth ? canvas.clientWidth*0.52 : 260, t:14, b:42};
+      pLeft.clear(); pLeft.grid();
+      pLeft.trace([0, re], [0, im], "#4fc3f7", 3);
+      pLeft.label(re, im, "●", "#4fc3f7");
+
+      // Right plot: waveform vs time, drawn in remaining region — use separate canvas region via second Plot with shifted pad
+      const pRight = new Plot(canvas, {xmin:Math.max(0,t-tWindow), xmax:Math.max(tWindow,t), ymin:-2.2, ymax:2.2, xlabel:"t", ylabel:"Re{V e^{jφ}e^{jωt}}"});
+      pRight.o.pad = {l: canvas.clientWidth ? canvas.clientWidth*0.55 : 280, r:16, t:14, b:42};
+      pRight.grid();
+      const xs = history.map(p => p[0]), ys = history.map(p => p[1]);
+      pRight.trace(xs, ys, "#66d19e", 2);
+      pRight.hline(0, "#555", [3,3]);
+
+      out.innerHTML = `Rectangular: <b>${re.toFixed(2)} ${im>=0?'+':'-'} ${Math.abs(im).toFixed(2)}j</b> &nbsp; Polar: <b>${V.toFixed(2)}∠${phiDeg.toFixed(0)}°</b> (rotating at f=${f.toFixed(2)})`;
+      requestAnimationFrame(draw);
+    }
+    mag.onInput(()=>{}); phs.onInput(()=>{}); frq.onInput(()=>{});
+    requestAnimationFrame(draw);
+  })();
+
+  /* ---------- Demo 2: complex arithmetic playground ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const m1 = makeCtrl(ctrls, {label:"|z<sub>1</sub>|", min:0.2, max:2, step:0.05, value:1.2, unit:""});
+    const a1 = makeCtrl(ctrls, {label:"∠z<sub>1</sub>", min:-180, max:180, step:1, value:20, unit:"°"});
+    const m2 = makeCtrl(ctrls, {label:"|z<sub>2</sub>|", min:0.2, max:2, step:0.05, value:0.8, unit:""});
+    const a2 = makeCtrl(ctrls, {label:"∠z<sub>2</sub>", min:-180, max:180, step:1, value:-50, unit:"°"});
+    const op = makeCtrl(ctrls, {label:"Operation", min:0, max:3, step:1, value:2,
+                fmt: v => ["+","−","×","÷"][v]});
+
+    function draw() {
+      const V1 = m1.get(), P1 = a1.get()*Math.PI/180;
+      const V2 = m2.get(), P2 = a2.get()*Math.PI/180;
+      const z1 = [V1*Math.cos(P1), V1*Math.sin(P1)];
+      const z2 = [V2*Math.cos(P2), V2*Math.sin(P2)];
+      let zr;
+      const opv = op.get();
+      if (opv === 0) zr = [z1[0]+z2[0], z1[1]+z2[1]];
+      else if (opv === 1) zr = [z1[0]-z2[0], z1[1]-z2[1]];
+      else if (opv === 2) zr = [z1[0]*z2[0]-z1[1]*z2[1], z1[0]*z2[1]+z1[1]*z2[0]];
+      else {
+        const denom = z2[0]*z2[0]+z2[1]*z2[1];
+        zr = [(z1[0]*z2[0]+z1[1]*z2[1])/denom, (z1[1]*z2[0]-z1[0]*z2[1])/denom];
+      }
+      const magR = Math.hypot(zr[0], zr[1]);
+      const angR = Math.atan2(zr[1], zr[0]) * 180 / Math.PI;
+
+      const lim = Math.max(2.5, magR * 1.2, V1*1.2, V2*1.2);
+      const p = new Plot(canvas, {xmin:-lim, xmax:lim, ymin:-lim, ymax:lim, xlabel:"Re", ylabel:"Im"});
+      p.clear(); p.grid();
+      p.trace([0, z1[0]], [0, z1[1]], "#4fc3f7", 3);
+      p.label(z1[0], z1[1], "z1", "#4fc3f7");
+      p.trace([0, z2[0]], [0, z2[1]], "#f2b84f", 3);
+      p.label(z2[0], z2[1], "z2", "#f2b84f");
+      p.trace([0, zr[0]], [0, zr[1]], "#66d19e", 3);
+      p.label(zr[0], zr[1], "result", "#66d19e");
+
+      const opSym = ["+","−","×","÷"][opv];
+      out.innerHTML = `z1 = ${V1.toFixed(2)}∠${a1.get()}° &nbsp; z2 = ${V2.toFixed(2)}∠${a2.get()}° &nbsp; z1 ${opSym} z2 = <b>${zr[0].toFixed(2)} ${zr[1]>=0?'+':'-'} ${Math.abs(zr[1]).toFixed(2)}j</b> = <b>${magR.toFixed(2)}∠${angR.toFixed(1)}°</b>`;
+    }
+    m1.onInput(draw); a1.onInput(draw); m2.onInput(draw); a2.onInput(draw); op.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"What is $|3+4j|$?",
+     num:5, tol:0.05,
+     why:"$|z|=\\sqrt{a^2+b^2}=\\sqrt{3^2+4^2}=\\sqrt{25}=5$."},
+    {q:"In the phasor domain, what does $d/dt$ become?",
+     opts:["Multiply by $\\omega$", "Multiply by $j\\omega$", "Divide by $j\\omega$", "Add $j\\omega$"], a:1,
+     why:"Differentiating $Ve^{j\\phi}e^{j\\omega t}$ w.r.t. $t$ pulls down a factor of $j\\omega$: $\\frac{d}{dt}e^{j\\omega t}=j\\omega e^{j\\omega t}$."},
+    {q:"Multiplying a phasor by $j$ does what to it?",
+     opts:["Doubles its magnitude", "Rotates it by +90°", "Rotates it by −90°", "Reflects it across the real axis"], a:1,
+     why:"$j=1\\angle90°$, and multiplying phasors adds angles, so multiplying by $j$ rotates by exactly $+90°$ with no change in magnitude."},
+    {q:"What is the angle of $-1+j$ in degrees?",
+     num:135, tol:1, unit:"°",
+     why:"$\\operatorname{atan2}(1,-1)=135°$ — it sits in the second quadrant, $45°$ short of the negative real axis... i.e. $180°-45°=135°$."},
+    {q:"Phasors and impedances like $j\\omega L$ are strictly valid for:",
+     opts:["Any digital signal, including sharp edges", "A single-frequency sinusoid in a linear circuit at steady state", "Any periodic waveform", "DC circuits only"], a:1,
+     why:"Phasors encode one frequency's steady-state behavior in a linear circuit. Broadband/digital signals must be decomposed into sinusoids (Fourier, page 5) or handled in the time domain (bounce diagrams, page 7)."},
+    {q:"What is the real part of $10\\angle60°$?",
+     num:5, tol:0.2,
+     why:"$a = |z|\\cos\\theta = 10\\cos60° = 10\\times0.5 = 5$."}
+  ], "Complex Numbers & Phasors — quick check");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IR Drop & the Droop Hierarchy — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="18-ir-drop-droop.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>18. IR Drop &amp; the Droop Hierarchy</h1>
+    <p class="subtitle">Learn to split a rail's misbehavior into static IR drop and three distinct dynamic droops — each with its own time scale, its own impedance peak, and its own fix.</p>
+
+    <h2>Two very different ways to lose voltage</h2>
+    <p>Every rail on a GPU starts at some clean voltage at the VRM and ends up noisier and lower by the time it reaches a transistor. There are two completely different mechanisms at work, and conflating them is one of the most common mistakes a new PI engineer makes.</p>
+    <p>The first is <b>static IR drop</b>: plain old Ohm's law. The PDN — planes, vias, bumps, on-die grid — has resistance $R_{PDN}$, and a steady current $I$ dropping across it costs $V_{IR}=I\cdot R_{PDN}$. This is a DC problem: it doesn't care how fast anything switches, only how much current flows and how resistive the path is.</p>
+    <p>The second is <b>dynamic droop</b>: whenever the load current changes, every bit of inductance between the VRM and the transistor fights back with $v=L\,\frac{di}{dt}$. A GPU doesn't draw constant current — it draws a spiky, bursty current that can swing by hundreds of amps in picoseconds as workloads start and stop. Every one of those transitions rings the PDN's inductance and capacitance like a bell, and the "sound" of that bell is the droop you see on an oscilloscope.</p>
+
+    <div class="box rule"><span class="box-title">📏 Static IR-drop budget</span>
+      $$V_{IR} = I \cdot R_{PDN}$$
+      Typical budget: keep static IR drop to <b>roughly 3% of the rail</b>. On a 0.9 V core rail that's only about 27 mV of allowed DC drop end-to-end — a tiny number given hundreds of amps are involved.</p>
+    </div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — IR drop on a GPU-scale rail</span>
+      Take 500 A flowing through a PDN path with $R_{PDN}=0.15\text{ m}\Omega$ (planes + vias + bumps combined):
+      $$V_{IR} = 500\text{ A} \times 0.15\text{ m}\Omega = 75\text{ mV}$$
+      On a 0.9 V rail, that's 8.3% — already almost 3× over the "3% of rail" budget. This is exactly why GPU PDN teams chase plane/via resistances well under 0.2 mΩ and why B200-class designs target composite PDN resistance under roughly 0.1 mΩ from DC to 100 MHz. Every extra milliohm you can shave out of a copper pour is real, spendable voltage headroom.
+    </div>
+
+    <h2>Dynamic droop: when $L\,di/dt$ takes over</h2>
+    <p>Static IR drop only cares about the DC average current. But a current step also has a slope, $di/dt$, and every henry of inductance between the source and the load turns that slope directly into a voltage spike superimposed on the IR drop.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      Dynamic droop is <i>independent</i> of static IR drop and can be much larger, because $di/dt$ during a fast switching event can be enormous even when the average current is modest. A rail can pass its DC IR-drop spec with margin and still crater during a transient.
+    </div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — a single fast transient</span>
+      A block of logic wakes up and its local current rises by 10 A in 50 ps:
+      $$\frac{di}{dt} = \frac{10\text{ A}}{50\text{ ps}} = \frac{10}{5\times10^{-11}} = 2\times10^{11}\ \text{A/s}$$
+      If that current flows through just 100 pH of local grid/via inductance:
+      $$v = L\frac{di}{dt} = 100\times10^{-12}\times2\times10^{11} = 20\text{ mV}$$
+      Twenty millivolts, gone in a fraction of a nanosecond — and this disturbance doesn't sit still. It propagates outward through the on-chip grid as a wave, at roughly the same $v=1/\sqrt{LC}$ speed you met on the transmission-line pages, until it's absorbed by nearby decoupling capacitance.
+    </div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why droop is a resonance phenomenon, not just a spike</summary><div>
+      <p>You might picture $L\,di/dt$ as a single isolated voltage pulse and move on. But the PDN at any given stage is not just an inductor — it's an inductor <i>in series</i> with a source that itself has decoupling capacitance sitting in parallel with the load. That combination is an RLC circuit (page 04), and a current step into an RLC network doesn't just produce one clean spike: it produces a decaying oscillation at the stage's natural frequency,</p>
+      $$f \approx \frac{1}{2\pi\sqrt{L_{stage}C_{stage}}}$$
+      <p>with a decay rate set by the stage's resistance (its damping / Q). So every "droop" you observe in the time domain is really the impulse response of an underdamped RLC tank, and the corresponding frequency-domain view is a peak in $|Z(f)|$ at that same natural frequency. Section below builds this mapping explicitly — it is one of the most load-bearing ideas in the whole PI curriculum: <b>a droop in time and a peak in impedance are the same physics, viewed through two different windows.</b></p>
+    </div></details>
+
+    <h2>The droop hierarchy: three stages, three time scales</h2>
+    <p>Because the PDN is not one lumped RLC tank but a cascade of stages — on-die grid, package, board, VRM — each with its own characteristic $L$ and $C$, a single fast current step actually excites <i>three</i> distinct resonances, one per stage, each on a wildly different time scale. This is the "droop hierarchy," and it is arguably the single most important mental model in power integrity. It was formalized (in essentially this form) by Kim et al. in widely-cited PDN analysis work, and every PI engineer uses this three-way split as their first mental filter when looking at a droop waveform.</p>
+
+    <div class="box key"><span class="box-title">🔑 The three droops — memorize this table</span>
+      <table style="width:100%; border-collapse:collapse; margin-top:8px;">
+        <tr style="text-align:left; border-bottom:1px solid var(--border);"><th style="padding:6px 8px;">Stage</th><th style="padding:6px 8px;">Time scale</th><th style="padding:6px 8px;">Frequency</th><th style="padding:6px 8px;">Serviced by</th></tr>
+        <tr><td style="padding:6px 8px;">1st droop</td><td style="padding:6px 8px;">sub-ns – few ns</td><td style="padding:6px 8px;">~100 MHz – GHz</td><td style="padding:6px 8px;">on-die decap (only thing fast enough)</td></tr>
+        <tr><td style="padding:6px 8px;">2nd droop</td><td style="padding:6px 8px;">tens – hundreds of ns</td><td style="padding:6px 8px;">~1 – 50 MHz</td><td style="padding:6px 8px;">package inductance resonating with on-die C, damped by package caps</td></tr>
+        <tr><td style="padding:6px 8px;">3rd droop</td><td style="padding:6px 8px;">µs – tens of µs</td><td style="padding:6px 8px;">sub-MHz (100s of kHz)</td><td style="padding:6px 8px;">board bulk caps + VRM control-loop bandwidth</td></tr>
+      </table>
+    </div>
+
+    <p>Notice the pattern: as you move from on-die → package → board → VRM, both the relevant inductance and capacitance grow (bigger loops, bigger caps), so the resonant frequency $f=1/(2\pi\sqrt{LC})$ falls — and the corresponding time scale stretches out. The fast, small on-die decap can only "hear" and respond to the fastest, smallest-time-constant droop; it is physically incapable of servicing the slow 3rd droop, and conversely the sluggish VRM control loop cannot possibly react before the 1st droop has already come and gone.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: "IR drop is the whole story"</span>
+      It is tempting — especially coming from a DC-circuits background — to treat $V=IR$ as the entire power-delivery problem and stop there. In reality the fast $L\,di/dt$ droop from a single switching event can dwarf the static IR drop, and it lives at frequencies where the VRM's control loop (crossover typically tens to a few hundred kHz — see page 19) is far, far too slow to help. Only on-die and package decoupling capacitance can respond in time. If you only budget for static IR drop, you will tape out a rail that browns out every clock cycle.
+    </div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — locating a droop's frequency</span>
+      Suppose a stage has $L=1$ nH and $C=1\ \mu\text{F}$ (a plausible package-to-die combination):
+      $$f = \frac{1}{2\pi\sqrt{LC}} = \frac{1}{2\pi\sqrt{10^{-9}\times10^{-6}}} = \frac{1}{2\pi\times3.16\times10^{-8}} \approx 5.03\text{ MHz}$$
+      That lands squarely in the 2nd-droop band — a package-level resonance, ringing on a tens-of-nanoseconds time scale, which package decoupling capacitors (not the VRM, not on-die decap) are responsible for damping.
+    </div>
+
+    <h2>Guard-bands cost real power</h2>
+    <p>Because droop is unavoidable, designers reserve a <b>guard-band</b> below the nominal rail voltage — commonly on the order of 200 mV on a sub-1 V core rail — so that even the worst-case droop doesn't collapse the voltage below the minimum operating point. But that guard-band isn't free: since dynamic power scales as $P\propto V^2$, running the nominal rail 200 mV higher than it strictly needs to be (to leave headroom for droop) can cost on the order of 1.6× the power a "perfectly flat" rail would need. Minimizing droop — through better decoupling, lower PDN inductance, and techniques like AVP (next page) — directly translates into either lower power or higher achievable frequency at the same power. This is why droop reduction is treated as a first-class optimization target, not a nice-to-have.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: where the "3% of rail" and "&lt;0.1 mΩ" numbers actually come from</summary><div>
+      <p>These budgets aren't arbitrary round numbers — they fall out directly of how much voltage margin a modern transistor process can tolerate. A sub-1 V core rail typically has only a few percent of total headroom between the voltage needed for correct, timing-closed operation at the target frequency and the voltage where the part is guaranteed to malfunction or where reliability (electromigration, oxide breakdown) starts to suffer. Split that narrow band between static IR drop, dynamic droop, and a design guard-band for measurement/process variation, and each piece ends up needing to be a small single-digit percentage of the rail — hence "roughly 3% of rail" for the static piece alone.</p>
+      <p>The companion target impedance $Z_{target}=\Delta V/\Delta I$ (built up properly on page 15) then tells you, given a rail's expected current step $\Delta I$ and its allowed voltage excursion $\Delta V$, exactly what impedance the PDN must present at every frequency from DC up to the bandwidth of the fastest expected transient. For a modern GPU core rail pulling hundreds of amps with only tens of millivolts of allowed excursion, that arithmetic is what forces the PDN's target impedance down into the sub-milliohm range — the "&lt;0.1 mΩ DC–100 MHz" figure you'll see attached to B200-class designs is simply $Z_{target}$ evaluated for that rail's actual current and voltage budget, not a number pulled from a spec sheet in isolation.</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Three-droop time-domain response <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">This demo integrates a real 3-stage PDN ladder (on-die C ← package L ← board C ← VRM-loop L, each stage lightly damped) forward in time using small fixed-step Euler integration, in response to a load current step. Watch the rail voltage dip three times, on three very different time scales, as progressively slower stages take over the job of holding the rail up.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Droop ↔ impedance mapping <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="readout" style="margin-top:6px; font-style:italic;">↑ driven by the same five sliders as the time-domain demo above — scroll up to adjust.</div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">Same three-stage PDN, same slider values — but now plotted as $|Z(f)|$ in the frequency domain. Move a slider and watch a peak's frequency shift in lock-step with its droop's time scale in the demo above: they are the same physics.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ============================================================
+     Shared PDN model — three independent parallel-RLC "tanks":
+       on-die (1st droop):   C1 (slider), L1 fixed tiny (on-die grid), R1 fixed
+       package (2nd droop):  L2 (slider), C2 fixed, R2 fixed
+       board+VRM (3rd droop):C3 (slider), L3 fixed, R3 tied to VRM loop BW (slider)
+     Each tank k is a parallel RLC circuit — cap C_k across a series L_k+R_k
+     branch — driven by the SAME step-current load dI. This is the standard
+     "each decoupling tier independently asked to hold up the transient"
+     picture (Kim-style droop hierarchy): widely-separated L*C products give
+     genuinely different ns / tens-of-ns / µs time constants, and each tank's
+     natural (under/critically/over-damped) step response has an EXACT closed
+     form, so no numerical integration or step-size/stability tuning is
+     needed anywhere in this demo.
+       dv/dt  = (iL - dI)/C
+       diL/dt = (-v - iL*R)/L
+     Steady state: iL -> dI, v -> -dI*R  (the stage's resistive/IR-drop floor).
+  ============================================================ */
+  const L1 = 15e-15, R1 = 20e-6;      // on-die: 15 fH, 20 µΩ
+  const C2fixed = 50e-6, R2 = 0.632e-3; // package: 50 µF, 0.632 mΩ
+  const L3 = 2e-9;                     // board/VRM loop: 2 nH
+
+  // Closed-form step response of a parallel RLC tank (C || (R series L)),
+  // driven by a current-source step dI turning on at t=0, v(0)=0, iL(0)=0.
+  function tankV(dI, C, L, R, t) {
+    if (t <= 0) return 0;
+    const alpha = R / (2 * L);
+    const w0sq = 1 / (L * C);
+    const vp = -dI * R; // steady-state (resistive floor)
+    const disc = alpha * alpha - w0sq;
+    if (Math.abs(disc) < 1e-9 * w0sq) {
+      // critically damped
+      const c1 = -vp;
+      const c2 = (-dI / C) + alpha * c1;
+      return vp + (c1 + c2 * t) * Math.exp(-alpha * t);
+    } else if (disc < 0) {
+      // underdamped — rings at wd, decays at alpha
+      const wd = Math.sqrt(-disc);
+      const A = -vp;
+      const B = (-dI / C + alpha * A) / wd;
+      return vp + Math.exp(-alpha * t) * (A * Math.cos(wd * t) + B * Math.sin(wd * t));
+    } else {
+      // overdamped — two real decaying exponentials
+      const sq = Math.sqrt(disc);
+      const s1 = -alpha + sq, s2 = -alpha - sq;
+      const A = -vp;
+      const c1 = ((-dI / C) - s2 * A) / (s1 - s2);
+      const c2 = A - c1;
+      return vp + c1 * Math.exp(s1 * t) + c2 * Math.exp(s2 * t);
+    }
+  }
+  function tankF0(C, L) { return 1 / (2 * Math.PI * Math.sqrt(L * C)); }
+
+  // shared controls (both demos read the same sliders)
+  const ctrls1a  = document.getElementById("demo1-controls");
+  const iStep   = makeCtrl(ctrls1a, {label:"Load current step ΔI", min:1, max:500, step:1, value:30, unit:"A"});
+  const cDie    = makeCtrl(ctrls1a, {label:"On-die decap C<sub>1</sub>", min:1, max:50, step:1, value:10, unit:"µF"});
+  const lPkg    = makeCtrl(ctrls1a, {label:"Package inductance L<sub>2</sub>", min:5, max:500, step:5, value:80, unit:"pH"});
+  const cBoard  = makeCtrl(ctrls1a, {label:"Board bulk C<sub>3</sub>", min:10, max:2000, step:10, value:500, unit:"µF"});
+  const vrmBW   = makeCtrl(ctrls1a, {label:"VRM loop bandwidth", min:10, max:500, step:10, value:100, unit:"kHz"});
+
+  /* ============================================================
+     DEMO 1 — three-droop time-domain response (sum of the 3 tanks)
+  ============================================================ */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const out    = document.getElementById("demo1-readout");
+
+    function draw() {
+      const dI = iStep.get();
+      const C1 = cDie.get() * 1e-6;
+      const L2 = lPkg.get() * 1e-12;
+      const C3 = cBoard.get() * 1e-6;
+      const R3 = L3 * 2 * Math.PI * (vrmBW.get() * 1e3);
+
+      const f1 = tankF0(C1, L1), f2 = tankF0(C2fixed, L2), f3 = tankF0(C3, L3);
+
+      const xs = [], ys = [];
+      let minV = 0;
+      for (let e = -10.5; e <= -4.3; e += 0.01) {
+        const t = Math.pow(10, e);
+        const v = tankV(dI, C1, L1, R1, t) + tankV(dI, C2fixed, L2, R2, t) + tankV(dI, C3, L3, R3, t);
+        xs.push(t); ys.push(v * 1000);
+        if (v * 1000 < minV) minV = v * 1000;
+      }
+      const p = new Plot(canvas, { xmin: 3e-11, xmax: 5e-5, ymin: Math.min(minV * 1.25, -10), ymax: 5, xlog: true, xlabel: "time (s, log)", ylabel: "rail deviation (mV)" });
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#4fc3f7", 2);
+      p.hline(0, "#555", [4, 4]);
+      p.vline(1 / f1, "#ffb74d", [3, 3]);
+      p.vline(1 / f2, "#ba68c8", [3, 3]);
+      p.vline(1 / f3, "#81c784", [3, 3]);
+      p.label(1 / f1, 3, "1st", "#ffb74d");
+      p.label(1 / f2, 3, "2nd", "#ba68c8");
+      p.label(1 / f3, 3, "3rd", "#81c784");
+
+      out.innerHTML =
+        `Worst combined droop ≈ <b>${eng(Math.abs(minV) / 1000, "V", 2)}</b> (${minV.toFixed(1)} mV) &nbsp;|&nbsp; ` +
+        `1st-droop f ≈ <b>${eng(f1, "Hz")}</b> (τ≈${eng(1 / f1, "s")}) &nbsp;|&nbsp; ` +
+        `2nd-droop f ≈ <b>${eng(f2, "Hz")}</b> (τ≈${eng(1 / f2, "s")}) &nbsp;|&nbsp; ` +
+        `3rd-droop f ≈ <b>${eng(f3, "Hz")}</b> (τ≈${eng(1 / f3, "s")})`;
+    }
+
+    [iStep, cDie, lPkg, cBoard, vrmBW].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ============================================================
+     DEMO 2 — same three tanks, frequency domain.
+     Each tank is a parallel RLC (C || series R+jwL); its impedance is
+       Z_k(w) = 1 / (jwC_k + 1/(R_k + jwL_k))
+     which peaks at that tank's own resonance — exactly the frequency-domain
+     twin of the time-domain ring above. Combine the three tanks as parallel
+     current-sharing branches across the common rail (standard PDN
+     "composite impedance" picture): Z_total = 1 / (1/Z1 + 1/Z2 + 1/Z3).
+  ============================================================ */
+  (function () {
+    const canvas2 = document.getElementById("demo2");
+    const out2    = document.getElementById("demo2-readout");
+
+    function cDiv(a, b) { // a/b for complex {re,im}
+      const d = b.re * b.re + b.im * b.im;
+      return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+    }
+    function zTank(w, C, L, R) {
+      // admittance = jwC + 1/(R+jwL)
+      const branch = { re: R, im: w * L };
+      const yBranch = cDiv({ re: 1, im: 0 }, branch);
+      const y = { re: yBranch.re, im: yBranch.im + w * C };
+      return cDiv({ re: 1, im: 0 }, y);
+    }
+    function zMag(z) { return Math.sqrt(z.re * z.re + z.im * z.im); }
+
+    function drawZ() {
+      const C1 = cDie.get() * 1e-6;
+      const L2 = lPkg.get() * 1e-12;
+      const C3 = cBoard.get() * 1e-6;
+      const R3 = L3 * 2 * Math.PI * (vrmBW.get() * 1e3);
+
+      const p = new Plot(canvas2, { xmin: 1e4, xmax: 3e9, ymin: 1e-5, ymax: 1, xlog: true, ylog: true, xlabel: "frequency (Hz, log)", ylabel: "|Z| (Ω, log)" });
+      p.clear(); p.grid();
+
+      const xs = [];
+      const N = 300;
+      for (let i = 0; i <= N; i++) xs.push(1e4 * Math.pow(3e9 / 1e4, i / N));
+
+      const ys = xs.map(f => {
+        const w = 2 * Math.PI * f;
+        const z1 = zTank(w, C1, L1, R1);
+        const z2 = zTank(w, C2fixed, L2, R2);
+        const z3 = zTank(w, C3, L3, R3);
+        // parallel combine: 1/Ztot = 1/z1+1/z2+1/z3
+        const inv = { re: 0, im: 0 };
+        [z1, z2, z3].forEach(z => { const r = cDiv({ re: 1, im: 0 }, z); inv.re += r.re; inv.im += r.im; });
+        const ztot = cDiv({ re: 1, im: 0 }, inv);
+        return zMag(ztot);
+      });
+      p.trace(xs, ys, "#4fc3f7", 2);
+
+      const f1 = tankF0(C1, L1), f2 = tankF0(C2fixed, L2), f3 = tankF0(C3, L3);
+      p.vline(f1, "#ffb74d", [3, 3]);
+      p.vline(f2, "#ba68c8", [3, 3]);
+      p.vline(f3, "#81c784", [3, 3]);
+      p.label(f1, 0.5, "1st", "#ffb74d");
+      p.label(f2, 0.5, "2nd", "#ba68c8");
+      p.label(f3, 0.5, "3rd", "#81c784");
+
+      out2.innerHTML =
+        `1st-droop peak f ≈ <b>${eng(f1, "Hz")}</b> &nbsp;|&nbsp; 2nd-droop peak f ≈ <b>${eng(f2, "Hz")}</b> &nbsp;|&nbsp; 3rd-droop peak f ≈ <b>${eng(f3, "Hz")}</b> — same frequencies as the vlines in the time-domain demo above.`;
+    }
+
+    [iStep, cDie, lPkg, cBoard, vrmBW].forEach(c => c.onInput(drawZ));
+    drawZ();
+  })();
+
+  /* ---- quiz ---- */
+  renderQuiz("quiz1", [
+    {q:"400 A flows through 0.2 mΩ of PDN resistance. What is the static IR drop?",
+     num:80, tol:8, unit:"mV",
+     why:"$V_{IR}=I\\cdot R = 400\\text{ A}\\times0.2\\text{ m}\\Omega = 80$ mV."},
+    {q:"A load current rises by 10 A in 50 ps. What is di/dt?",
+     num:2e11, tol:3e10, unit:"A/s",
+     why:"$di/dt = 10\\text{ A} / 50\\text{ ps} = 2\\times10^{11}$ A/s."},
+    {q:"That same di/dt (2×10^11 A/s) flows through 100 pH. What is the L·di/dt droop?",
+     num:20, tol:3, unit:"mV",
+     why:"$v=L\\,di/dt = 100\\text{ pH}\\times2\\times10^{11}\\text{ A/s} = 20$ mV."},
+    {q:"Which element services the 1st droop?",
+     opts:["The VRM control loop","Board bulk capacitors","On-die decoupling capacitance","The package planes alone"], a:2,
+     why:"The 1st droop happens on a sub-ns to few-ns time scale (100 MHz–GHz) — only on-die decap is physically close enough and fast enough to respond."},
+    {q:"The 3rd droop's frequency range is best described as:",
+     opts:["GHz","Tens of MHz","Sub-MHz (100s of kHz)","THz"], a:2,
+     why:"3rd droop is a µs-to-tens-of-µs event, governed by board bulk caps and the VRM's control-loop bandwidth — sub-MHz territory."},
+    {q:"The 2nd droop is primarily governed by:",
+     opts:["On-die MOS capacitance alone","Package inductance resonating with on-die capacitance","The VRM's output filter","Skin effect in the trace"], a:1,
+     why:"2nd droop sits at roughly 1–50 MHz, set by package inductance ringing against on-die capacitance, and is damped by package-level capacitors."},
+    {q:"Why does a droop guard-band cost extra power?",
+     opts:["It doesn't — it's free","Because dynamic power scales as V², so running the rail higher to leave headroom costs disproportionately more power","Because guard-bands increase resistance","Because guard-bands slow the clock"], a:1,
+     why:"Dynamic power ∝ V². Raising the nominal voltage to leave room for droop excursions costs roughly the square of that margin in extra power."},
+    {q:"A PDN stage has L=1 nH and C=1 µF. What is its resonant (droop) frequency?",
+     num:5.03, tol:0.5, unit:"MHz",
+     why:"$f=1/(2\\pi\\sqrt{LC}) = 1/(2\\pi\\sqrt{10^{-9}\\times10^{-6}}) \\approx 5.03$ MHz — squarely in the 2nd-droop band."}
+  ], "Check yourself: IR drop & the droop hierarchy");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equalization: CTLE, FFE, DFE & PAM4 — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="12-equalization-pam4.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part III · High-Speed Links</span>
+    <h1>12. Equalization: CTLE, FFE, DFE &amp; PAM4</h1>
+    <p class="subtitle">Learn how modern SerDes fight back against a lossy channel using equalization, why PAM4 trades bandwidth for signal-to-noise ratio, and how COM turns all of it into a single pass/fail number.</p>
+
+    <h2>ISI and the case for equalization</h2>
+    <p>You already know why a lossy channel hurts (Chapter 8): high frequencies attenuate more than low frequencies, so a sharp edge arrives smeared out — its energy spread into the bit periods before and after it (pre-cursor and post-cursor ISI). Left alone, this smearing closes the eye exactly as you saw in Chapter 11. <b>Equalization (EQ)</b> is the general strategy of reshaping the signal's frequency content — at the transmitter, the receiver, or both — to counteract the channel's uneven frequency response, pushing the net response back toward flat (or at least, toward "good enough to sample correctly").</p>
+    <p>There are three workhorse techniques, each attacking the problem differently, and real links almost always use some combination of all three, jointly optimized.</p>
+
+    <h2>FFE — transmit-side pre-emphasis</h2>
+    <p>A <b>Feed-Forward Equalizer (FFE)</b> is a small FIR (finite impulse response) filter at the transmitter — typically 3–5 taps in mainstream designs, sometimes 6 or more at 224G. It works by <i>de-emphasizing</i> the main cursor relative to boosted pre/post-cursor taps: since the driver has a fixed total power budget, "boosting high frequency" in practice means <i>cutting</i> the main pulse's amplitude and adding small opposite-or-same-polarity kicks around it, timed to pre-cancel the ISI the channel is about to introduce.</p>
+    <p>Because it operates before the channel, FFE can only fight distortion in an open-loop, predictive way — it doesn't know what actually happened to the signal, only what the channel model says will happen. And because it's boosting relative high-frequency energy, it boosts <i>everything</i> at high frequency equally — including any crosstalk or noise picked up later. FFE trades transmitted swing for pre-distortion; it doesn't discriminate between "your signal" and "someone else's noise."</p>
+
+    <h2>CTLE — receive-side analog peaking</h2>
+    <p>A <b>Continuous-Time Linear Equalizer (CTLE)</b> is an analog filter at the receiver front end that attenuates low frequencies and boosts frequencies near the Nyquist rate (half the baud rate), flattening the net channel + CTLE response. It's simple, always-on, low-latency, and effective against the smooth conductor/dielectric rolloff from Chapter 8.</p>
+    <p>Its weakness is the same as FFE's, mirrored: a linear filter can't tell signal from noise. Anything at the frequencies CTLE boosts — including crosstalk and wideband receiver noise that arrived <i>with</i> the signal — gets amplified right along with the wanted high-frequency content. CTLE buys back eye opening from ISI at the cost of raising the noise floor.</p>
+
+    <h2>DFE — the noise-neutral nonlinear fix</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      A <b>Decision-Feedback Equalizer (DFE)</b> works completely differently: after the receiver <i>decides</i> what the previous bit(s) were, it uses those already-decided (already quantized, already noise-free by assumption) symbol values to compute and subtract exactly the post-cursor ISI they should have caused on the current bit. Because DFE operates on decided symbols rather than on the noisy analog waveform, it cancels ISI <b>without amplifying noise or crosstalk</b> — it's "crosstalk-neutral" in a way FFE and CTLE structurally cannot be.</div>
+    <p>Historically, DFE implementations plateaued around ~6 taps (canceling ISI from roughly the 6 preceding symbols); 224G-class designs push to 10–16+ taps using speculative/unrolled ("look-ahead") architectures that pre-compute decisions for multiple possible bit histories in parallel to beat the tight timing budget. DFE's fundamental limitation: it can only cancel <b>post-cursor</b> ISI (from bits that already happened) — it can do nothing about <b>pre-cursor</b> ISI (energy from a bit that hasn't been transmitted yet as seen by the current sample), and it cannot correct the very first bit in a stream (nothing to feed back from). Pre-cursor ISI is FFE's job instead.</p>
+
+    <h2>The modern chain: all three, jointly tuned</h2>
+    <p>A real 56G/112G/224G SerDes link runs Tx FFE + Rx CTLE + Rx DFE together, with adaptation logic jointly optimizing all the tap weights against the live channel — not just cascading them independently. Modern SerDes are fundamentally <b>DSP-based</b>: the receiver samples the analog waveform with a high-speed ADC and does the heavy equalization digitally, rather than relying purely on analog continuous-time circuits and an analog clock-and-data-recovery (CDR) loop as older, lower-rate designs did.</p>
+
+    <div class="box warn"><span class="box-title">⚠ Misconception</span>
+      "Just add more EQ — more FFE taps, more CTLE boost, deeper DFE — and any channel can be made to work." <b>False.</b> CTLE and FFE amplify noise and crosstalk exactly as much as they amplify signal in their boosted band; PAM4's inherent SNR penalty (next section) and DFE's finite tap depth and inability to touch pre-cursor ISI mean that a channel's underlying loss and crosstalk budget still fundamentally bind the achievable margin. Equalization <b>trades</b> ISI for noise/complexity — it does not manufacture new signal-to-noise ratio from nothing.</div>
+
+    <h2>PAM4: more bits per symbol, less margin per bit</h2>
+    <p>NRZ (non-return-to-zero) signaling uses 2 voltage levels — 1 bit per symbol. <b>PAM4</b> (pulse-amplitude modulation, 4 levels) packs <b>2 bits per symbol</b> by using 4 evenly spaced voltage levels, which halves the required baud (symbol) rate for a given bit rate — a huge win for a channel where loss scales badly with frequency.</p>
+    <div class="box rule"><span class="box-title">📏 The PAM4 SNR penalty</span>
+      Splitting the same total voltage swing into 4 levels instead of 2 means the spacing between adjacent levels shrinks to roughly 1/3 of the NRZ eye height (3 "eyes" stacked in the same swing instead of 1) for the same peak-to-peak voltage and same noise — a signal-to-noise-ratio penalty of about <b>9.5 dB</b> versus NRZ. That's the price paid for halving the baud rate, and it's why PAM4 links lean so heavily on strong FEC to reach usable error rates at the resulting narrower per-eye margin.</div>
+    <p>The industry's rate progression illustrates the tradeoff concretely: 10–25 Gbps NRZ → 56 Gbps NRZ (and early PAM4 at the same bit rate) → <b>112G PAM4</b> (56 GBd symbol rate) → <b>224G PAM4</b> (112 GBd symbol rate, Nyquist frequency ≈ 56 GHz, unit interval $UI = 1/(112\times10^9) \approx 8.93$ ps). Research into PAM6/PAM8 (6 and 8 levels) is underway for a hypothetical 448G generation, trading yet more SNR for yet more bits per symbol.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      224G PAM4 runs at 112 GBd (112 billion symbols/second, since 2 bits/symbol × 112 GBd = 224 Gbps). The unit interval is $UI = 1/(112\times10^9\,\text{s}^{-1}) = 8.93\times10^{-12}\,\text{s} = 8.93$ ps — an almost unbelievably short window in which the receiver must resolve 1 of 4 voltage levels, which is exactly why every picosecond of jitter and every millivolt of rail noise (Chapter 11) matters so much more at 224G than it did at 10G NRZ.</div>
+
+    <h2>COM: turning a channel into a single number</h2>
+    <p>Modern serial standards (802.3 Ethernet, PCIe, OIF CEI) increasingly specify compliance not as a raw eye mask but via <b>Channel Operating Margin (COM)</b>, a standardized computational procedure:</p>
+    <p>$$COM = 20\log_{10}\!\left(\frac{A_{signal}}{A_{noise}}\right)\ \text{dB, evaluated at the standard's target BER (typically }10^{-12}\text{)}$$</p>
+    <p>The COM procedure: take the measured/simulated S-parameter channel (Chapter 10) → apply standardized reference Tx FFE and Rx CTLE/DFE equalization models, sweeping over allowed tap settings to find the best case → compute the resulting signal amplitude at the decision point versus the combined noise sources (residual ISI, reflections, crosstalk NEXT/FEXT, jitter-induced closure) → report one COM number in dB. A positive COM above the standard's threshold is a pass. COM is deliberately distinct from <b>IBIS-AMI</b> modeling: IBIS-AMI is a vendor-supplied behavioral model of the actual Tx/Rx silicon, with two modes — <code>AMI_Init</code> (a fast, statistical/LTI characterization used for quick channel sweeps) and <code>AMI_GetWave</code> (a slower, bit-by-bit time-domain simulation that captures nonlinear, adaptive EQ behavior COM's simplified reference equalizer can't).</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why DFE really is noise-neutral (a small derivation)</summary><div>
+      <p>Model the received signal at symbol $n$ as the desired level $d_n$ plus post-cursor ISI from the previous symbol plus noise: $r_n = d_n + h_1 d_{n-1} + \eta_n$, where $h_1$ is the channel's post-cursor tap and $\eta_n$ is receiver/channel noise. A linear equalizer (like CTLE) applies a frequency-domain inverse filter $1/H(f)$ to $r_n$ <i>before</i> any decision is made — but that same filter also operates on $\eta_n$, so noise gets shaped/amplified by the same $1/H(f)$ that boosts the signal. There's no way for a linear, decision-independent filter to separate "the part of $r_n$ that's ISI" from "the part that's noise," because both entered the same channel before the filter ever sees them.</p>
+      <p>DFE instead waits until symbol $n-1$ has been <i>decided</i> — producing a hard decision $\hat d_{n-1} \in \{\text{quantized levels}\}$, which by design contains no continuous-valued noise, only (hopefully rare) decision errors. It then forms $r_n - h_1\hat d_{n-1}$, subtracting the known, deterministic contribution of the previous decided symbol from the current sample. Critically, this subtraction touches only the ISI term — $\eta_n$ passes through completely unmodified, so the operation adds no noise gain. The only way DFE's own noise floor degrades is via <b>error propagation</b>: if $\hat d_{n-1}$ was itself wrong, the wrong cancellation is applied to $r_n$, potentially cascading — but this is a bit-error-rate effect, not a broadband noise-amplification effect, and it is exactly why DFE tap depth and decision reliability matter more than raw "gain."</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Equalization on an eye: FFE, CTLE, DFE <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Start with a lossy channel (post-cursor ISI set by the loss slider) and layer on equalization exactly as a real SerDes would: FFE de-emphasizes the main cursor to pre-cancel ISI (partially opening the eye but at the cost of overall swing), CTLE boosts high frequency (opening the eye but visibly lifting the noise floor drawn around the traces), and DFE subtracts post-cursor ISI directly (opening the eye with no noise-floor penalty — watch the noise band stay flat as you increase DFE cancel). The readout reports eye height before and after EQ so you can see each knob's net effect.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">NRZ vs PAM4: bandwidth for SNR <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Toggle between NRZ (1 eye, 2 levels) and PAM4 (3 stacked eyes, 4 levels) for the same total peak-to-peak swing, and add noise to see how much faster the PAM4 eyes close — each PAM4 eye is roughly 1/3 the height of the NRZ eye for the same swing, which is the concrete picture behind the abstract 9.5 dB SNR penalty.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------------- Demo 1: EQ on an eye ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const chLoss = makeCtrl(ctrls, {label:"Channel loss (post-cursor ISI)", min:0, max:0.6, step:0.02, value:0.4, unit:""});
+    const ffe    = makeCtrl(ctrls, {label:"FFE tap (de-emphasis)", min:0, max:0.4, step:0.02, value:0, unit:""});
+    const ctle   = makeCtrl(ctrls, {label:"CTLE boost", min:0, max:12, step:0.5, value:0, unit:"dB"});
+    const dfe    = makeCtrl(ctrls, {label:"DFE cancel", min:0, max:0.5, step:0.02, value:0, unit:""});
+    const nfloor = makeCtrl(ctrls, {label:"Noise floor (base)", min:0, max:10, step:0.5, value:3, unit:"mV"});
+
+    const UI = 100;
+    let seed = 777;
+    function rnd(){ seed = (seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
+    function gauss(){ const u1=Math.max(rnd(),1e-9), u2=rnd(); return Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2); }
+
+    const nBits = 63;
+    const bits = [];
+    (function gen(){ let s=1; for(let i=0;i<nBits;i++){ s=(s*137+29)%251; bits.push(s%2); } })();
+
+    function draw() {
+      const L = chLoss.get(), F = ffe.get(), C = ctle.get(), D = dfe.get(), Nf = nfloor.get();
+      // effective residual post-cursor ISI after FFE (pre-cancels some) and DFE (cancels remainder from decided bits)
+      const isiAfterFFE = Math.max(0, L - F);           // FFE reduces effective ISI, at cost of swing (below)
+      const isiAfterDFE = Math.max(0, isiAfterFFE - D);  // DFE cancels remaining post-cursor ISI, no noise penalty
+      const swingScale = Math.max(0.4, 1 - 0.6*F);       // FFE de-emphasis reduces main-cursor swing
+      const ctleGainLin = Math.pow(10, C/20);            // CTLE boosts signal (partially recovers swing)
+      const effSwing = Math.min(1.3, swingScale * (0.5 + 0.5*ctleGainLin));
+      const noiseMv = Nf * ctleGainLin;                  // CTLE boosts noise floor along with signal; DFE does not affect noise
+
+      const p = new Plot(canvas, {xmin:0, xmax:UI, ymin:-1.5, ymax:1.5, xlabel:"time within UI (ps)", ylabel:"amplitude (norm.)"});
+      p.clear(); p.grid();
+
+      const nTraces = 180;
+      const centerHi = [], centerLo = [];
+      for (let k = 0; k < nTraces; k++) {
+        const bitIdx = k % (nBits-1);
+        const cur = bits[bitIdx] ? 1 : -1;
+        const prev = bits[(bitIdx-1+(nBits-1))%(nBits-1)] ? 1 : -1;
+        const level = (cur*(1-isiAfterDFE) + prev*isiAfterDFE) * effSwing;
+        const noise = (gauss() * noiseMv) / 100; // scale mV noise into normalized amplitude units (100mV = 1.0 norm)
+        const xs=[], ys=[];
+        const edge = UI*0.15;
+        const prevLevel = prev * effSwing;
+        for (let i=0;i<=60;i++) {
+          const t = UI*i/60;
+          let y;
+          if (t < UI/2-edge) y = prevLevel;
+          else if (t > UI/2+edge) y = level;
+          else { const f=(t-(UI/2-edge))/(2*edge); y = prevLevel + f*(level-prevLevel); }
+          xs.push(t); ys.push(y + noise*(0.3+0.7*Math.random()));
+        }
+        p.trace(xs, ys, "rgba(79,195,247,0.22)", 1);
+        if (cur > 0) centerHi.push(ys[30]); else centerLo.push(ys[30]);
+      }
+      p.hline(0, "#555", [4,4]);
+      p.vline(UI/2, "#66bb6a", [3,3]);
+
+      const hiMin = centerHi.length ? Math.min(...centerHi) : effSwing;
+      const loMax = centerLo.length ? Math.max(...centerLo) : -effSwing;
+      const eyeHeightPct = Math.max(0, Math.min(100, (hiMin-loMax)/(2*effSwing || 1)*100));
+
+      // "before EQ" baseline: raw channel loss only, no FFE/CTLE/DFE, base noise floor
+      const baseIsi = L;
+      const baseHi = 1*(1-baseIsi) - 1*baseIsi*0; // simple proxy: opening shrinks linearly with loss
+      const baseEyePct = Math.max(0, Math.min(100, (1-2*baseIsi)*100));
+
+      out.innerHTML = `Eye height before EQ ≈ <b>${baseEyePct.toFixed(0)}%</b> &nbsp;→&nbsp; after EQ ≈ <b>${eyeHeightPct.toFixed(0)}%</b> &nbsp;|&nbsp; noise floor ≈ <b>${eng(noiseMv/1000,"V",3)}</b> (CTLE gain ×${ctleGainLin.toFixed(2)})`;
+    }
+    chLoss.onInput(draw); ffe.onInput(draw); ctle.onInput(draw); dfe.onInput(draw); nfloor.onInput(draw); draw();
+  })();
+
+  /* ---------------- Demo 2: NRZ vs PAM4 ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const wrap = document.createElement("div");
+    wrap.className = "ctrl";
+    wrap.innerHTML = `<label>Modulation</label><select id="modeSel"><option value="nrz">NRZ (2 levels)</option><option value="pam4" selected>PAM4 (4 levels)</option></select>`;
+    ctrls.appendChild(wrap);
+    const modeSel = wrap.querySelector("#modeSel");
+
+    const noise = makeCtrl(ctrls, {label:"Noise amplitude", min:0, max:150, step:5, value:40, unit:"mV"});
+
+    let seed = 4242;
+    function rnd(){ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
+    function gauss(){ const u1=Math.max(rnd(),1e-9), u2=rnd(); return Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2); }
+
+    const UI = 100;
+    const swingMv = 600; // total peak-to-peak swing, mV
+
+    function draw() {
+      const mode = modeSel.value;
+      const nMv = noise.get();
+      const p = new Plot(canvas, {xmin:0, xmax:UI, ymin:-350, ymax:350, xlabel:"time within UI (ps)", ylabel:"mV"});
+      p.clear(); p.grid();
+
+      const levelsNRZ = [-swingMv/2, swingMv/2];
+      const levelsPAM4 = [-swingMv/2, -swingMv/6, swingMv/6, swingMv/2];
+      const levels = mode === "nrz" ? levelsNRZ : levelsPAM4;
+      const nSym = 80;
+      const nTraces = 160;
+      const centerByLevel = levels.map(() => []);
+
+      for (let k = 0; k < nTraces; k++) {
+        const li = Math.floor(rnd()*levels.length);
+        const prevLi = Math.floor(rnd()*levels.length);
+        const level = levels[li], prevLevel = levels[prevLi];
+        const xs=[], ys=[];
+        const edge = UI*0.12;
+        for (let i=0;i<=60;i++) {
+          const t = UI*i/60;
+          let y;
+          if (t < UI/2-edge) y = prevLevel;
+          else if (t > UI/2+edge) y = level;
+          else { const f=(t-(UI/2-edge))/(2*edge); y = prevLevel + f*(level-prevLevel); }
+          xs.push(t); ys.push(y + gauss()*nMv);
+        }
+        const colors = ["rgba(79,195,247,0.2)","rgba(102,187,106,0.2)","rgba(255,138,101,0.2)","rgba(255,213,79,0.2)"];
+        p.trace(xs, ys, colors[li % colors.length], 1);
+        centerByLevel[li].push(ys[30]);
+      }
+      for (const lv of levels) p.hline(lv, "#555", [2,3]);
+      p.vline(UI/2, "#66bb6a", [3,3]);
+
+      // per-eye opening = gap between adjacent level clusters at center, minus noise spread
+      let eyeAmps = [];
+      const sorted = levels.map((lv,i)=>({lv,i})).sort((a,b)=>a.lv-b.lv);
+      for (let i=0;i<sorted.length-1;i++) {
+        const loArr = centerByLevel[sorted[i].i], hiArr = centerByLevel[sorted[i+1].i];
+        const loMax = loArr.length? Math.max(...loArr) : sorted[i].lv;
+        const hiMin = hiArr.length? Math.min(...hiArr) : sorted[i+1].lv;
+        eyeAmps.push(Math.max(0, hiMin-loMax));
+      }
+      const avgEye = eyeAmps.length ? eyeAmps.reduce((a,b)=>a+b,0)/eyeAmps.length : 0;
+      const nrzEyeIdeal = swingMv; // NRZ single eye ideal spacing (before noise)
+      const snrPenaltyDb = mode === "pam4" ? 20*Math.log10(swingMv/ (swingMv/3)) : 0; // ideal spacing ratio -> ~9.5dB
+      out.innerHTML = `Mode: <b>${mode.toUpperCase()}</b> &nbsp;|&nbsp; number of eyes: <b>${levels.length-1}</b> &nbsp;|&nbsp; avg eye opening ≈ <b>${avgEye.toFixed(0)} mV</b> &nbsp;|&nbsp; ideal SNR penalty vs NRZ ≈ <b>${snrPenaltyDb.toFixed(1)} dB</b>`;
+    }
+    modeSel.addEventListener("change", draw);
+    noise.onInput(draw); draw();
+  })();
+
+  /* ---------------- quiz ---------------- */
+  renderQuiz("quiz1", [
+    {q:"Which equalization technique does NOT amplify noise or crosstalk along with the signal?",
+     opts:["FFE", "CTLE", "DFE", "All of them amplify noise equally"], a:2,
+     why:"DFE subtracts ISI computed from already-decided (noise-free) symbols, so it doesn't pass noise through a gain stage the way FFE/CTLE do."},
+    {q:"A CTLE (continuous-time linear equalizer) works by:",
+     opts:["Boosting low frequency and attenuating high frequency", "Attenuating low frequency and boosting high frequency near Nyquist", "Only operating on decided symbols", "Only working at the transmitter"], a:1,
+     why:"CTLE is a receive-side analog peaking filter that cuts low frequency and boosts near-Nyquist frequency to flatten the net channel response."},
+    {q:"What is the approximate SNR penalty of PAM4 versus NRZ for the same peak-to-peak swing?",
+     num:9.5, tol:1, unit:"dB",
+     why:"Splitting the swing into 4 levels instead of 2 shrinks the eye spacing to about 1/3, a ~9.5 dB SNR penalty."},
+    {q:"What is the unit interval (UI) of 224G PAM4 (112 GBd)?",
+     num:8.9, tol:0.5, unit:"ps",
+     why:"$UI = 1/(112\\times10^9) \\approx 8.93$ ps."},
+    {q:"Channel Operating Margin (COM) is standardized as a pass/fail metric evaluated at a target BER of about:",
+     opts:["1e-3", "1e-6", "1e-12", "1e-2"], a:2,
+     why:"COM is computed and compared against a threshold at the standard's target BER, typically 1e-12."},
+    {q:"In IBIS-AMI modeling, the difference between AMI_Init and AMI_GetWave is:",
+     opts:["Init is bit-by-bit adaptive; GetWave is statistical", "Init is a fast statistical/LTI characterization; GetWave is a slower bit-by-bit time-domain simulation", "They are identical, just different names", "AMI_GetWave only works for NRZ, not PAM4"], a:1,
+     why:"AMI_Init gives a fast statistical/LTI model useful for quick sweeps; AMI_GetWave simulates bit-by-bit to capture nonlinear/adaptive EQ behavior."},
+    {q:"FFE (feed-forward equalization) physically lives at:",
+     opts:["The receiver, as an analog filter", "The receiver, as a decision-feedback loop", "The transmitter", "The middle of the channel"], a:2,
+     why:"FFE is a transmit-side FIR filter that pre-emphasizes/de-emphasizes the driven waveform before it enters the channel."}
+  ], "Equalization & PAM4 — check yourself");
+});
+</script>
+</body>
+</html>

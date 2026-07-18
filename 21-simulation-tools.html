@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation Tools & the PI/SI Workflow — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="21-simulation-tools.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part V · The Working Engineer</span>
+    <h1>21. Simulation Tools & the PI/SI Workflow</h1>
+    <p class="subtitle">Learn which EDA tool owns which job — chip vs. package/board, DC vs. AC vs. full-wave — and walk the signoff flow a real PI/SI engineer runs end to end.</p>
+
+    <p>Everything you've built so far — target impedance, decap models, cavity resonances, via stubs, channel loss, COM — eventually has to be computed on a real layout, not a napkin formula. That's the job of a chain of specialized EDA (electronic design automation) tools, each optimized for one physical domain and one class of physics. A working PI or SI engineer doesn't need to write these tools, but does need to know instantly which tool a given question calls for, what model it consumes, and what it hands to the next tool in the chain.</p>
+
+    <p>Why does the industry need so many different tools instead of one universal solver? Because the underlying numerical problem changes size and shape by orders of magnitude as you move from domain to domain. A modern chip's power grid has billions of nodes — solving it exactly with full 3D electromagnetics would take forever, so chip tools use fast, specialized resistive/RC extraction and current-based solvers tuned for that specific structure (a regular, layered grid with known via/metal stackup rules). A package or board, by contrast, has far fewer nodes but much more irregular 3D geometry — planes with cutouts, via fields, bond wires — so package/board PDN tools use hybrid 2.5D methods (planar method-of-moments for the plane shapes, lumped or quasi-static models for vias) that are fast enough to iterate on but still capture the plane behavior accurately. And a handful of genuinely 3D structures — a connector's internal geometry, a via field's real fringing fields, a package's bump array — are too irregular for any planar approximation, so they get the full, slow, gold-standard treatment: a true 3D field solver (finite-element or finite-difference time-domain) that meshes all three dimensions and solves Maxwell's equations directly. Choosing the right tool is really choosing the right approximation to the same underlying physics for the problem size and accuracy you actually need.</p>
+
+    <h2>The tool-role map</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      No single tool spans chip, package, board, and channel at every frequency — every real flow chains several tools together, each covering the domain and frequency range it's built for.</div>
+    <table>
+      <thead><tr><th>Domain / task</th><th>Representative tools</th><th>What they compute</th></tr></thead>
+      <tbody>
+        <tr><td>Chip / SoC power integrity</td><td><b>Ansys RedHawk-SC</b> (digital signoff leader, static/dynamic IR, electromigration, down to 3 nm), <b>Cadence Voltus</b> (competitor), <b>Ansys Totem</b> / <b>Synopsys PrimeRail</b> (transistor-level/custom)</td><td>On-die IR drop, EM/current-density signoff, dynamic droop at the transistor level</td></tr>
+        <tr><td>Package/board frequency-domain PDN & S-params</td><td><b>Ansys SIwave</b> (hybrid 2.5D solver), <b>Cadence Sigrity PowerSI</b>, <b>Keysight ADS PIPro</b></td><td>PDN impedance vs. frequency, S-parameter extraction of planes/vias</td></tr>
+        <tr><td>Board DC IR / electro-thermal</td><td><b>Cadence Sigrity PowerDC</b>, <b>SIwave DC-IR</b></td><td>Static IR-drop maps, current density, joule heating</td></tr>
+        <tr><td>3D full-wave EM (connectors, vias, packages)</td><td><b>Ansys HFSS</b>, <b>Cadence Clarity 3D</b></td><td>Highest-accuracy S-parameters for complex 3D structures (slow, gold-standard)</td></tr>
+        <tr><td>SI channel/eye</td><td><b>Cadence Sigrity SystemSI</b>, <b>Keysight ADS</b>, <b>Siemens HyperLynx</b> (fast pre/post-layout, DDR wizard), <b>Simbeor</b> (material/roughness modeling), <b>Polar Si9000e</b> (stackup impedance field solver, fab standard)</td><td>Cascaded channel models, eye diagrams, COM compliance</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "One tool does everything." A real signoff flow chains chip-level tools (RedHawk-SC/Voltus) with package/board tools (SIwave/PowerSI/PIPro), full-wave EM (HFSS/Clarity) for the trickiest 3D structures, and channel/eye tools (SystemSI/ADS/HyperLynx) — knowing which tool for which job, and how the outputs of one feed the inputs of the next, <em>is</em> the skill. Interviewers probe exactly this map.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why full-wave EM is the slow, last resort</summary><div>
+      <p>A finite-element 3D field solver like HFSS discretizes the entire 3D volume around a structure — the connector body, the via barrels, the surrounding air and dielectric — into a mesh of small tetrahedra, then solves Maxwell's equations on that mesh at every frequency point of interest. The mesh must be fine enough to resolve the shortest wavelength of interest (typically a fraction of a wavelength per element), so as frequency rises, the required mesh density rises too, and solve time grows quickly with both structure size and top frequency. This is why full-wave tools are reserved for the handful of structures — a via field, a connector, an interposer bump array — where a faster, simplified 2.5D or quasi-static approximation would miss real fringing-field and coupling effects, and why an engineer will typically extract a single connector or via structure once in HFSS/Clarity and reuse the resulting S-parameter block in every subsequent cascade, rather than re-running full-wave EM on the whole board.</p>
+    </div></details>
+
+    <h2>The PI signoff workflow</h2>
+    <p>A PDN doesn't get signed off in one shot — it moves through a defined sequence, each step consuming the previous step's output:</p>
+    <ol>
+      <li><b>Stackup & rail plan.</b> Decide layer count, plane assignment, and how many independent power rails the design needs (Nvidia B200-class parts run 15–25 rails).</li>
+      <li><b>Extract the PDN.</b> Turn the physical layout into an RLC/S-parameter model (SIwave, PowerSI).</li>
+      <li><b>DC IR-drop map.</b> Solve the resistive network for static drop under worst-case current (PowerDC, SIwave DC-IR); check against the ~3% budget from page 18.</li>
+      <li><b>AC PDN impedance vs. target.</b> Sweep frequency and compare $|Z_{PDN}(f)|$ against $Z_{target}$ (page 15) across every decap tier.</li>
+      <li><b>Decap optimization.</b> Choose values, counts, and placement to keep the composite impedance flat and below target without anti-resonant peaks (page 16–17).</li>
+      <li><b>Chip-package-board co-simulation.</b> Combine on-die, package, and board models — no domain can be signed off alone (page 20).</li>
+      <li><b>Dynamic droop / step-load simulation.</b> Run explicit time-domain transients, not just the frequency mask (the Sandler critique, page 15).</li>
+      <li><b>Correlate to the lab.</b> Compare measured impedance/droop to the simulated model and tune it until they agree (page 22) — only then is the model trusted for the next design.</li>
+    </ol>
+
+    <h2>The SI channel-sim workflow</h2>
+    <p>A parallel flow builds and signs off a high-speed channel:</p>
+    <ol>
+      <li><b>Pre-layout topology/stackup.</b> Pick trace geometry and stackup targeting the right $Z_0$ and differential impedance.</li>
+      <li><b>3D EM extraction of vias/connectors.</b> The trickiest discontinuities (vias, connectors, package breakouts) get full-wave treatment (HFSS, SIwave, Clarity).</li>
+      <li><b>Cascade Touchstone blocks.</b> Board, connector, and package S-parameter blocks (`.s4p` for differential 4-port structures) are cascaded into one end-to-end channel model.</li>
+      <li><b>Apply Tx/Rx IBIS-AMI models.</b> Vendor-supplied behavioral driver/receiver models add real equalization (FFE/CTLE/DFE) on top of the passive channel.</li>
+      <li><b>Statistical + time-domain eye.</b> Build the eye both by fast statistical convolution and by bit-by-bit time-domain simulation.</li>
+      <li><b>COM compliance.</b> Compute Channel Operating Margin — the single pass/fail dB number from page 12 — and sign off against the standard's spec.</li>
+    </ol>
+
+    <h2>Model types: know what you're feeding the tool</h2>
+    <p>Three model types recur across every tool in the map:</p>
+    <ul>
+      <li><b>SPICE</b> — a circuit-level netlist (R, L, C, transistors); good for small structures and nonlinear devices, doesn't scale to full 3D fields.</li>
+      <li><b>S-parameters / Touchstone</b> — a frequency-domain, linear, passive "black box" description of a structure's ports (page 10); the lingua franca for cascading board+connector+package blocks.</li>
+      <li><b>IBIS / IBIS-AMI</b> — vendor behavioral models of a driver or receiver: plain IBIS gives I-V and V-t behavior for legacy signaling; <b>IBIS-AMI</b> adds an Algorithmic Modeling Interface with two modes — <code>AMI_Init</code> (fast, statistical/LTI characterization) and <code>AMI_GetWave</code> (slower, bit-by-bit, captures nonlinear/adaptive equalization behavior).</li>
+    </ul>
+    <p>Before trusting any S-parameter model in cascade, engineers check it for <b>passivity</b> (it can't generate energy — no eigenvalue of the scattering matrix may exceed 1 in magnitude at any frequency), <b>causality</b> (output can't precede input — the real and imaginary parts of the response must be consistent with each other, which can be checked via a Hilbert-transform relationship), and <b>reciprocity</b> (for passive linear structures, $S_{ij}=S_{ji}$) — a model that fails these checks will produce simulation artifacts (spurious gain, non-physical ringing, or outright numerical instability) that have nothing to do with the real hardware and will silently corrupt every downstream eye/COM result built on top of it.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      A vendor delivers a `.s4p` package model. Before cascading it with the board and connector blocks, the SI engineer runs a passivity check across the full frequency sweep and finds one narrow band near 40 GHz where an eigenvalue of the scattering matrix reaches 1.02 — a small, common artifact of an imperfectly converged full-wave mesh rather than a real physical effect. Rather than trusting the cascade blindly, the model is passed through a passivity-enforcement algorithm (which perturbs the offending frequency points by the smallest amount needed to bring every eigenvalue back under 1) before it's allowed into the channel simulator. Skipping this step is a classic way to get an eye diagram that looks great in simulation and is simply wrong.</div>
+
+    <p>The signoff flow doesn't end when the eye or COM number comes back clean, either. Just as page 22 describes for the PDN, the SI/PI engineer's real job is closing the loop between simulation and the lab: measure the physical board or package, compare the measured S-parameters or PDN impedance against the simulated model, and tune the model's assumptions (dielectric loss tangent, copper roughness, mounting inductance, plane resistance) until the two agree. Only a model that has been correlated against real hardware earns the right to be trusted for the next design iteration — this correlation discipline, more than any single tool, is what separates a working PI/SI engineer from someone who can merely run a simulator.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Tool-role selector <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2 ============ -->
+    <h2>A toy DC IR-drop map</h2>
+    <p>Real PowerDC/SIwave DC-IR solvers discretize a plane into a resistive mesh and solve Laplace's equation for node voltage given source(s) and sink(s). Here's a miniature version of exactly that computation, running live in your browser.</p>
+    <div class="demo">
+      <div class="demo-head">Simplified resistive-plane IR-drop solver <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="360"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ================= Demo 1: tool-role selector ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const DOMAINS = ["Chip", "Package", "Board"];
+    const TASKS = ["DC IR", "AC PDN Z", "Full-wave EM", "Channel/eye"];
+
+    const CELL = {
+      "Chip:DC IR": { tool: "Ansys RedHawk-SC / Cadence Voltus", out: "Static IR-drop map, EM signoff" },
+      "Chip:AC PDN Z": { tool: "Ansys Totem / Synopsys PrimeRail", out: "On-die dynamic droop, transistor-level PDN Z" },
+      "Chip:Full-wave EM": { tool: "(rarely needed on-die)", out: "On-die structures are usually small vs. wavelength" },
+      "Chip:Channel/eye": { tool: "(not a chip-level task)", out: "Channel/eye is a package/board+IBIS-AMI job" },
+      "Package:DC IR": { tool: "SIwave DC-IR / PowerDC", out: "Package plane/via IR-drop map" },
+      "Package:AC PDN Z": { tool: "Ansys SIwave / Cadence PowerSI / Keysight ADS PIPro", out: "Package PDN impedance vs. frequency" },
+      "Package:Full-wave EM": { tool: "Ansys HFSS / Cadence Clarity 3D", out: "Via/bump/interposer S-parameters" },
+      "Package:Channel/eye": { tool: "SystemSI / ADS + IBIS-AMI", out: "Package contribution to channel eye" },
+      "Board:DC IR": { tool: "Cadence Sigrity PowerDC / SIwave DC-IR", out: "Board-level static IR-drop, current density" },
+      "Board:AC PDN Z": { tool: "Ansys SIwave / Cadence PowerSI / Keysight ADS PIPro", out: "Board PDN impedance vs. frequency, decap placement" },
+      "Board:Full-wave EM": { tool: "Ansys HFSS / Cadence Clarity 3D", out: "Connector/via S-parameters" },
+      "Board:Channel/eye": { tool: "Cadence SystemSI / Keysight ADS / Siemens HyperLynx", out: "Full channel eye, COM compliance" }
+    };
+
+    const dSel = makeCtrl(ctrls, { label: "Domain", min: 0, max: 2, step: 1, value: 2, fmt: v => DOMAINS[Math.round(v)] });
+    const tSel = makeCtrl(ctrls, { label: "Task", min: 0, max: 3, step: 1, value: 1, fmt: v => TASKS[Math.round(v)] });
+
+    function draw() {
+      const di = Math.round(dSel.get()), ti = Math.round(tSel.get());
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const cw = canvas.clientWidth || 700, ch = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 340));
+      const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = ch + "px"; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, cw, ch);
+
+      const left = 90, top = 40, cellW = (cw - left - 20) / TASKS.length, cellH = (ch - top - 20) / DOMAINS.length;
+      g.font = "12px system-ui"; g.fillStyle = "#a8b4cc";
+      TASKS.forEach((t, j) => { g.textAlign = "center"; g.fillText(t, left + j * cellW + cellW / 2, 24); });
+      DOMAINS.forEach((d, i) => { g.textAlign = "right"; g.fillText(d, left - 10, top + i * cellH + cellH / 2 + 4); });
+
+      for (let i = 0; i < DOMAINS.length; i++) {
+        for (let j = 0; j < TASKS.length; j++) {
+          const x = left + j * cellW, y = top + i * cellH;
+          const isSel = (i === di && j === ti);
+          const key = DOMAINS[i] + ":" + TASKS[j];
+          const valid = CELL[key] && !/^\(/.test(CELL[key].tool);
+          g.fillStyle = isSel ? "#ffd54f" : (valid ? "#243049" : "#1a2338");
+          g.fillRect(x + 3, y + 3, cellW - 6, cellH - 6);
+          g.strokeStyle = "#3b4a6b"; g.strokeRect(x + 3, y + 3, cellW - 6, cellH - 6);
+        }
+      }
+
+      const key = DOMAINS[di] + ":" + TASKS[ti];
+      const cell = CELL[key];
+      out.innerHTML = `<b>${DOMAINS[di]} × ${TASKS[ti]}</b> → Tool(s): <b>${cell.tool}</b><br>Output: ${cell.out}`;
+    }
+    dSel.onInput(draw); tSel.onInput(draw); draw();
+  })();
+
+  /* ================= Demo 2: toy DC IR-drop solver ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const N = 28; // grid resolution (NxN nodes)
+
+    const current = makeCtrl(ctrls, { label: "Load current", min: 1, max: 200, step: 1, value: 60, unit: "A" });
+    const rsheet = makeCtrl(ctrls, { label: "Plane sheet resistance", min: 0.1, max: 5, step: 0.1, value: 1.0, unit: "mΩ/sq" });
+    const loadPos = makeCtrl(ctrls, { label: "Load position (fraction across plane)", min: 0.05, max: 0.95, step: 0.01, value: 0.75 });
+    const railV = makeCtrl(ctrls, { label: "Rail voltage (for % readout)", min: 0.5, max: 12, step: 0.1, value: 0.9, unit: "V" });
+
+    function solve() {
+      const I = current.get();
+      const Rsq = rsheet.get() * 1e-3; // ohms per square
+      const lf = loadPos.get();
+
+      // VRM source at left-center edge, load sink at (lf * N, N/2)
+      const V = new Float64Array(N * N);
+      const src = { x: 0, y: Math.floor(N / 2) };
+      const snk = { x: Math.min(N - 1, Math.round(lf * N)), y: Math.floor(N / 2) };
+      const idx = (x, y) => y * N + x;
+
+      // current injection array: +I at source, -I at sink (units arbitrary, solved in relative volts then scaled)
+      const Iinj = new Float64Array(N * N);
+      Iinj[idx(src.x, src.y)] += I;
+      Iinj[idx(snk.x, snk.y)] -= I;
+
+      // Gauss-Seidel relaxation of the resistive (Laplace) grid: each node conductance to neighbors = 1/Rsq
+      const iterations = 400;
+      for (let it = 0; it < iterations; it++) {
+        for (let y = 0; y < N; y++) {
+          for (let x = 0; x < N; x++) {
+            let sumV = 0, n = 0;
+            if (x > 0) { sumV += V[idx(x - 1, y)]; n++; }
+            if (x < N - 1) { sumV += V[idx(x + 1, y)]; n++; }
+            if (y > 0) { sumV += V[idx(x, y - 1)]; n++; }
+            if (y < N - 1) { sumV += V[idx(x, y + 1)]; n++; }
+            // node equation: (sum of neighbor conductances)*(V - Vn) = Iinj  =>  V = (sum(V_n) + Iinj*Rsq) / n
+            V[idx(x, y)] = (sumV + Iinj[idx(x, y)] * Rsq) / n;
+          }
+        }
+      }
+      return { V, src, snk };
+    }
+
+    function draw() {
+      const { V, src, snk } = solve();
+      const Vrail = railV.get();
+
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const cw = canvas.clientWidth || 700, ch = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 360));
+      const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = ch + "px"; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, cw, ch);
+
+      let vmax = -Infinity, vmin = Infinity;
+      for (let i = 0; i < V.length; i++) { if (V[i] > vmax) vmax = V[i]; if (V[i] < vmin) vmin = V[i]; }
+      const span = Math.max(vmax - vmin, 1e-12);
+
+      const gridSize = Math.min(cw - 220, ch - 20);
+      const cellPx = gridSize / N;
+      const offX = 10, offY = 10;
+
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const v = V[y * N + x];
+          const t = (v - vmin) / span; // 0..1, 1 = highest (least drop), 0 = lowest (worst IR drop, most negative)
+          // color from blue (low/worst) to red (high/best) — but since our sink drives V negative and source positive,
+          // "closer to 0 at source-relative" — use t directly as heat scale
+          const r = Math.round(255 * t);
+          const b = Math.round(255 * (1 - t));
+          g.fillStyle = `rgb(${r},${60},${b})`;
+          g.fillRect(offX + x * cellPx, offY + y * cellPx, cellPx + 0.5, cellPx + 0.5);
+        }
+      }
+      // mark source/sink
+      g.fillStyle = "#81c784";
+      g.beginPath(); g.arc(offX + (src.x + 0.5) * cellPx, offY + (src.y + 0.5) * cellPx, 5, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = "#fff"; g.font = "10px system-ui"; g.fillText("VRM", offX + (src.x + 0.5) * cellPx - 12, offY + (src.y + 0.5) * cellPx - 8);
+      g.fillStyle = "#e57373";
+      g.beginPath(); g.arc(offX + (snk.x + 0.5) * cellPx, offY + (snk.y + 0.5) * cellPx, 5, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = "#fff"; g.fillText("Load", offX + (snk.x + 0.5) * cellPx - 12, offY + (snk.y + 0.5) * cellPx - 8);
+
+      const worstDrop = vmax - vmin; // relative volts across the plane, in our arbitrary units (already true ohms*A since Rsq is in ohms)
+      const pct = (worstDrop / Vrail) * 100;
+
+      out.innerHTML = `Worst-node IR drop: <b>${eng(worstDrop, "V")}</b> (${pct.toFixed(2)}% of a ${Vrail.toFixed(2)} V rail) &nbsp; | &nbsp; Current crowds near the load — the local drop there is worse than a simple average-resistance estimate would suggest.`;
+    }
+    current.onInput(draw); rsheet.onInput(draw); loadPos.onInput(draw); railV.onInput(draw); draw();
+  })();
+
+  /* ================= Quiz (spec: 6 questions) ================= */
+  renderQuiz("quiz1", [
+    { q: "Chip-level dynamic IR-drop signoff is typically run in:", opts: ["Ansys HFSS", "Ansys RedHawk-SC (or Cadence Voltus)", "Polar Si9000e", "Keysight ADS"], a: 1,
+      why: "RedHawk-SC (and Voltus) are the leading digital chip-level static/dynamic IR-drop and EM signoff tools." },
+    { q: "Full-wave 3D EM extraction of a connector is done in:", opts: ["Cadence PowerDC", "Ansys HFSS / Cadence Clarity 3D", "Ansys Totem", "Siemens HyperLynx"], a: 1,
+      why: "HFSS and Clarity 3D are full-wave EM solvers used for the highest-accuracy modeling of complex 3D structures like connectors and vias." },
+    { q: "Package/board frequency-domain PDN impedance is typically extracted with:", opts: ["Ansys SIwave / Cadence PowerSI / Keysight ADS PIPro", "IBIS-AMI models", "A DMM", "PrimeRail"], a: 0,
+      why: "SIwave, PowerSI, and PIPro are the standard tools for frequency-domain PDN impedance and S-parameter extraction at the package/board level." },
+    { q: "IBIS-AMI models represent:", opts: ["A full-wave 3D field solution", "Behavioral Tx/Rx driver/receiver models for channel/eye simulation", "A resistive plane mesh", "A chip's clock tree"], a: 1,
+      why: "IBIS-AMI is a vendor-supplied behavioral model of the transmitter/receiver, including equalization, used in channel simulation." },
+    { q: "The fab-standard stackup controlled-impedance field solver is:", opts: ["Polar Si9000e", "Ansys RedHawk-SC", "Cadence Voltus", "Ansys Totem"], a: 0,
+      why: "Polar Si9000e is the widely used field solver fabs rely on to hit controlled-impedance targets from a given stackup." },
+    { q: "The correct PI signoff flow order is:", opts: ["Dynamic droop → extract → DC IR → AC Z → lab correlate", "Extract → DC IR → AC Z vs. target → co-sim → dynamic droop → lab correlate", "Lab correlate → extract → DC IR → AC Z", "AC Z → extract → DC IR → dynamic droop"], a: 1,
+      why: "The flow builds up: extract the PDN model, check static DC IR drop, check AC impedance against target, co-simulate chip/package/board, run dynamic droop, then correlate to the lab." }
+  ], "Simulation tools & workflow quick check");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumped vs Distributed & the Transmission Line — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="06-lumped-vs-distributed.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part II · The Interconnect</span>
+    <h1>6. Lumped vs Distributed & the Transmission Line</h1>
+    <p class="subtitle">Learn the single test that tells you whether a piece of copper is "just a wire" or a transmission line you must model wave-by-wave.</p>
+
+    <h2>The hinge concept: is it a wire, or a transmission line?</h2>
+    <p>Everything you've done so far — Ohm's law, KVL, KCL, impedance — assumed a circuit responds everywhere <i>simultaneously</i>. That's the "lumped" assumption: it treats a wire as having zero delay, so the voltage is the same at every point along it at every instant. That assumption is an approximation, and like every approximation it has a validity range.</p>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      If the signal's <i>spatial extent</i> — how much physical length the edge occupies while it's transitioning — is much longer than the interconnect, treat it as lumped. If that spatial extent is comparable to or shorter than the interconnect, the circuit is <b>distributed</b>: different points along the wire are at different voltages at the same instant, and you must think in terms of waves traveling from one end to the other, not instantaneous whole-circuit equilibrium.</div>
+    <p>A practical threshold: treat the interconnect as distributed once its one-way propagation delay $t_d$ is a non-trivial fraction of the rise time $t_r$:</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb</span>
+      $$\text{treat as distributed when } t_d \gtrsim \frac{t_r}{6} \quad(\text{some engineers use } t_r/10\text{ for a stricter margin})$$
+      Equivalently, define a critical length $\ell_{crit}\approx\dfrac{t_r\cdot v}{6}$ (with $v$ the propagation velocity) — traces shorter than $\ell_{crit}$ can usually be treated as lumped; traces longer must be treated as transmission lines.</div>
+
+    <h2>How fast does a signal actually travel?</h2>
+    <p>On a PCB, the signal's energy travels through the dielectric surrounding the copper at a fraction of the speed of light set by the dielectric constant $D_k$ (also called $\varepsilon_r$):</p>
+    <p>$$v = \frac{12\text{ in/ns}}{\sqrt{D_k}} \qquad (12\text{ in/ns} = c,\text{ the speed of light in vacuum, in these units})$$</p>
+    <p>FR4, the workhorse PCB dielectric, has $D_k\approx4$, giving one of the most-quoted numbers in this entire field:</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — memorize this</span>
+      FR4 signal speed ≈ <b>6 in/ns = 15 cm/ns ≈ 170 ps/in ≈ 70 ps/cm</b>. You will use this constant on nearly every remaining page of the course.</div>
+    <p>Worked example: a 3-inch FR4 trace has a one-way delay of $t_d=3\times170\text{ ps}=510$ ps. Drive it with a fast 50 ps edge, and $t_r/6=8.3$ ps — the delay (510 ps) is more than 60× the threshold. This trace is <b>strongly distributed</b>; treating it as a lumped wire would give badly wrong answers about ringing, reflections, and timing.</p>
+
+    <h2>Building the distributed model: chop the line into infinitesimal pieces</h2>
+    <p>Picture the trace as an infinite cascade of infinitesimally short segments, each contributing a tiny series inductance $L\,dx$ (from the current loop the segment and its return path form) and a tiny shunt capacitance $C\,dx$ (from the electric field between the trace and its reference plane), where $L$ and $C$ are <i>per-unit-length</i> values (e.g. nH/in and pF/in). Apply KVL and KCL across one infinitesimal segment and take the limit $dx\to0$: you get a pair of coupled partial differential equations, the <b>telegrapher's equations</b>:</p>
+    <p>$$\frac{\partial v}{\partial x} = -L\frac{\partial i}{\partial t}, \qquad \frac{\partial i}{\partial x} = -C\frac{\partial v}{\partial t}$$</p>
+    <p>These say: the voltage drop per unit length is proportional to how fast the current there is changing in time (an inductive effect), and the current lost per unit length (into the shunt capacitance) is proportional to how fast the local voltage is changing in time. Combine them (differentiate one, substitute the other) and you get a wave equation whose solution is a voltage wave traveling at velocity $v$, with a well-defined ratio of voltage to current at every point called the <b>characteristic impedance</b> $Z_0$:</p>
+    <p>$$v = \frac{1}{\sqrt{LC}}, \qquad Z_0 = \sqrt{\frac{L}{C}}$$</p>
+    <p>(both $L$ and $C$ here are per-unit-length values, so the units work out: $\sqrt{\text{H/m}\times\text{m}\cdot 1/(\text{F/m}\times\text{m})}=\sqrt{\text{H/F}}=\Omega$.)</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: from the telegrapher's equations to the wave equation</summary><div>
+      <p>Differentiate the first telegrapher's equation with respect to $x$:</p>
+      <p>$$\frac{\partial^2 v}{\partial x^2} = -L\frac{\partial}{\partial x}\frac{\partial i}{\partial t} = -L\frac{\partial}{\partial t}\frac{\partial i}{\partial x}$$</p>
+      <p>Now substitute the second telegrapher's equation, $\partial i/\partial x = -C\,\partial v/\partial t$:</p>
+      <p>$$\frac{\partial^2 v}{\partial x^2} = -L\frac{\partial}{\partial t}\left(-C\frac{\partial v}{\partial t}\right) = LC\frac{\partial^2 v}{\partial t^2}$$</p>
+      <p>This is the classic 1-D wave equation $\dfrac{\partial^2 v}{\partial x^2}=\dfrac{1}{v^2}\dfrac{\partial^2 v}{\partial t^2}$ with $v=1/\sqrt{LC}$. Any function of the form $v(x,t)=f(t-x/v)$ (a wave moving in $+x$) or $g(t+x/v)$ (moving in $-x$) satisfies it. Plugging a traveling-wave solution back into the original telegrapher's equations shows the voltage and current waves are tied together by a constant ratio $Z_0=\sqrt{L/C}$ — the characteristic impedance.</p>
+    </div></details>
+
+    <p>Sanity-check with real per-length numbers: a 50 Ω FR4 microstrip is commonly around <b>3.3 pF/in</b> and <b>8.3 nH/in</b>. Check: $Z_0=\sqrt{8.3\text{n}/3.3\text{p}}\approx50.1\,\Omega$ ✓, and $v=1/\sqrt{8.3\text{n}\times3.3\text{p}}\approx5.95$ in/ns ✓ — both land right on the canonical numbers.</p>
+
+    <h2>Instantaneous impedance: what the edge actually "sees"</h2>
+    <p>Here's the trick that makes an infinite distributed problem tractable: a launched edge never "knows" about the whole line at once. It only sees the local characteristic impedance $Z_0$ of the tiny segment it is <i>currently entering</i>, instant by instant, as it propagates down the line. This localizes the analysis — you can reason about the wave one small step at a time (setting up the reflection and bounce-diagram methods of page 07) instead of needing to solve the whole line simultaneously.</p>
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      Interconnect engineer Eric Bogatin points out that the word "impedance" is used for at least <b>five distinct meanings</b> in signal integrity: the <i>instantaneous</i> impedance the edge sees locally, the <i>characteristic</i> impedance $Z_0$ of an (ideally infinite/matched) line, the <i>frequency-domain input</i> impedance looking into a real, finite, possibly-mismatched line, the <i>time-domain input</i> impedance (what a TDR measures), and the <i>surge</i> impedance. Conflating these is the single most common source of confusion in this subfield — always ask "which impedance do you mean?"</div>
+    <p>Another misconception worth killing now: "lumped circuit theory is always fine." Past the delay/rise-time threshold above, ordinary KVL applied around the <i>entire</i> loop stops giving correct answers, because different points on the loop are genuinely at different voltages at the same instant — you must think in terms of waves bouncing back and forth, which is exactly the subject of the next page.</p>
+
+    <h2>Geometry that gives you 50 Ω</h2>
+    <p>The characteristic impedance depends on the trace's cross-sectional geometry relative to its reference plane(s). Rough rules of thumb for FR4: a <b>microstrip</b> (trace over one reference plane, dielectric on top exposed to air) needs a width-to-height aspect ratio $w/h\approx2$ for 50 Ω; a <b>stripline</b> (trace sandwiched between two reference planes) needs roughly $w/h\approx1$. Why the industry standardized on 50 Ω specifically (rather than, say, 75 Ω) is itself an interesting compromise between power-handling and attenuation — the full story is on page 10.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Lumped-vs-distributed decision tool <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="260"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <p>Slide the rise time down and the trace length up, and watch the verdict flip from LUMPED to DISTRIBUTED. Notice both knobs push the same direction: faster edges <i>and</i> longer traces both drive you into transmission-line territory — either one alone can do it.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">LC ladder → Z₀ and velocity <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="280"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <p>Watch how $Z_0$ depends only on the <i>ratio</i> $L/C$ (raise both together and $Z_0$ barely moves) while the velocity depends on the <i>product</i> $LC$ (raise both together and delay-per-inch climbs). This decoupling — ratio sets impedance, product sets speed — is a recurring theme in transmission-line design.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // ---------------- Demo 1: lumped vs distributed decision tool ----------------
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const trExp = makeCtrl(ctrls, {label:"Rise time t_r", min:-11, max:-8.3, step:0.02, value:-10,
+      fmt:v => eng(Math.pow(10,v), "s")});
+    const lenCtrl = makeCtrl(ctrls, {label:"Trace length ℓ", min:0.1, max:30, step:0.1, value:3, unit:"in"});
+    const dk = makeCtrl(ctrls, {label:"Dielectric constant D_k", min:2.2, max:4.5, step:0.05, value:4.0});
+
+    function draw() {
+      const tr = Math.pow(10, trExp.get());
+      const len = lenCtrl.get();
+      const Dk = dk.get();
+      const v = 12 / Math.sqrt(Dk); // in/ns
+      const v_m_per_s = v * 1e9 * 0.0254; // in/ns -> m/s : (in/ns)*(0.0254 m/in)*(1e9 ns/s)
+      const td_ns = len / v; // ns
+      const td = td_ns * 1e-9; // s
+      const edgeLen = tr * v_m_per_s / 0.0254; // spatial extent of edge, in inches: tr(s) * v(in/s)
+      const ratio = td / (tr/6);
+      const isDistributed = ratio >= 1;
+
+      const c = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || canvas.width, h = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 260));
+      const bw = Math.round(w*dpr), bh = Math.round(h*dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = h+"px"; }
+      c.setTransform(dpr,0,0,dpr,0,0);
+      c.clearRect(0,0,w,h);
+      // background
+      c.fillStyle = "#0b0f18"; c.fillRect(0,0,w,h);
+      // trace bar to scale
+      const barY = 70, barH = 26, barL = 40, barR = w-40;
+      const barW = barR - barL;
+      c.strokeStyle = "#3b4a6b"; c.lineWidth = 1; c.strokeRect(barL, barY, barW, barH);
+      c.fillStyle = "#1d2638"; c.fillRect(barL, barY, barW, barH);
+      // trace length maps to full bar; edge region shaded proportional to edgeLen/len (clip to bar)
+      const edgeFrac = Math.min(1, edgeLen / len);
+      c.fillStyle = "rgba(79,195,247,0.35)";
+      c.fillRect(barL, barY, barW*edgeFrac, barH);
+      c.strokeStyle = "#4fc3f7"; c.strokeRect(barL, barY, barW*edgeFrac, barH);
+      c.fillStyle = "#dce3f0"; c.font = "12px system-ui"; c.textAlign="left";
+      c.fillText("trace (0 → " + len.toFixed(2) + " in)", barL, barY - 10);
+      c.fillStyle = "#4fc3f7";
+      c.fillText("edge spatial extent", barL, barY + barH + 18);
+
+      // verdict text
+      c.textAlign = "center";
+      c.font = "bold 26px system-ui";
+      c.fillStyle = isDistributed ? "#ef5350" : "#66bb6a";
+      c.fillText(isDistributed ? "DISTRIBUTED (transmission line)" : "LUMPED", w/2, h - 40);
+      c.font = "13px system-ui"; c.fillStyle = "#93a0b8";
+      c.fillText(`t_d / (t_r/6) = ${ratio.toFixed(2)}`, w/2, h - 16);
+
+      out.innerHTML = `v = <b>${v.toFixed(2)} in/ns</b> &nbsp; t_d = <b>${eng(td,"s")}</b> &nbsp; `
+        + `edge spatial extent = t_r·v = <b>${edgeLen.toFixed(3)} in</b> &nbsp; `
+        + `t_d/(t_r/6) = <b>${ratio.toFixed(2)}</b> → <b>${isDistributed?"DISTRIBUTED":"LUMPED"}</b>`;
+    }
+    [trExp, lenCtrl, dk].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- Demo 2: LC ladder -> Z0 and velocity ----------------
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const Lctrl = makeCtrl(ctrls, {label:"L per inch", min:2, max:15, step:0.1, value:8.3, unit:"nH/in"});
+    const Cctrl = makeCtrl(ctrls, {label:"C per inch", min:1, max:6, step:0.05, value:3.3, unit:"pF/in"});
+
+    function draw() {
+      const Lpi = Lctrl.get() * 1e-9; // H/in
+      const Cpi = Cctrl.get() * 1e-12; // F/in
+      const Z0 = Math.sqrt(Lpi / Cpi);
+      const v_in_per_s = 1 / Math.sqrt(Lpi * Cpi); // in/s
+      const v_in_per_ns = v_in_per_s / 1e9;
+      const delay_ps_per_in = 1e12 / v_in_per_s;
+
+      // draw ladder schematic + bar comparing Z0 to 50 ohm target
+      const c = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || canvas.width, h = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 280));
+      const bw = Math.round(w*dpr), bh = Math.round(h*dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = h+"px"; }
+      c.setTransform(dpr,0,0,dpr,0,0);
+      c.clearRect(0,0,w,h);
+      c.fillStyle = "#0b0f18"; c.fillRect(0,0,w,h);
+
+      // ladder: 4 sections of series inductor + shunt cap
+      const y0 = 60, xL = 40, xR = w-40, sections = 4;
+      const dx = (xR-xL)/sections;
+      c.strokeStyle = "#7ecbff"; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(xL, y0);
+      for (let s=0; s<sections; s++) {
+        const x1 = xL + s*dx, x2 = xL + (s+1)*dx;
+        const midL = x1 + dx*0.25, midR = x1 + dx*0.55;
+        c.lineTo(midL, y0);
+        // inductor coil (zigzag squiggle)
+        c.moveTo(midL, y0);
+        const coilW = midR - midL, coilN = 4;
+        for (let k=0;k<coilN;k++){
+          const cx = midL + (k+0.5)*coilW/coilN;
+          c.arc(cx, y0, coilW/coilN/2, Math.PI, 0, false);
+        }
+        c.moveTo(midR, y0);
+        c.lineTo(x2, y0);
+      }
+      c.stroke();
+      // shunt caps at each junction
+      c.strokeStyle = "#ffb74d";
+      for (let s=1; s<sections; s++) {
+        const x = xL + s*dx;
+        c.beginPath();
+        c.moveTo(x, y0); c.lineTo(x, y0+18);
+        c.moveTo(x-8, y0+18); c.lineTo(x+8, y0+18);
+        c.moveTo(x-8, y0+24); c.lineTo(x+8, y0+24);
+        c.moveTo(x, y0+24); c.lineTo(x, y0+40);
+        c.stroke();
+      }
+      c.fillStyle = "#8391ab"; c.font="12px system-ui"; c.textAlign="center";
+      c.fillText("L dx  L dx  L dx  L dx  (series) + C dx shunts (ground plane below)", w/2, y0-16);
+
+      // Z0 bar vs 50 ohm target
+      const barY = 150, barH = 26, barL = 40, barR = w-40, barW = barR-barL;
+      const maxZ = 120;
+      c.strokeStyle = "#3b4a6b"; c.strokeRect(barL, barY, barW, barH);
+      const z0w = Math.min(barW, barW * Z0/maxZ);
+      c.fillStyle = "#4fc3f7"; c.fillRect(barL, barY, z0w, barH);
+      // 50 ohm target line
+      const targetX = barL + barW*50/maxZ;
+      c.strokeStyle = "#ffb74d"; c.beginPath(); c.moveTo(targetX, barY-6); c.lineTo(targetX, barY+barH+6); c.stroke();
+      c.fillStyle = "#ffb74d"; c.textAlign="center"; c.font="11px system-ui";
+      c.fillText("50 Ω target", targetX, barY-10);
+      c.fillStyle="#dce3f0"; c.textAlign="left"; c.font="13px system-ui";
+      c.fillText(`Z₀ = ${Z0.toFixed(1)} Ω`, barL, barY+barH+20);
+
+      out.innerHTML = `Z₀ = √(L/C) = <b>${Z0.toFixed(2)} Ω</b> &nbsp; v = 1/√(LC) = <b>${v_in_per_ns.toFixed(2)} in/ns</b> &nbsp; `
+        + `delay = <b>${delay_ps_per_in.toFixed(1)} ps/in</b>`;
+    }
+    [Lctrl, Cctrl].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  // ---------------- quiz ----------------
+  renderQuiz("quiz1", [
+    {q:"What is the propagation delay of a 5-inch FR4 trace (≈170 ps/in)?",
+     num:850, tol:60, unit:"ps",
+     why:"$t_d = 5\\text{ in}\\times170\\text{ ps/in} = 850\\text{ ps}$."},
+    {q:"What is $Z_0$ for a line with L = 8.3 nH/in and C = 3.3 pF/in?",
+     num:50, tol:3, unit:"Ω",
+     why:"$Z_0=\\sqrt{L/C}=\\sqrt{8.3\\text{n}/3.3\\text{p}}\\approx50\\,\\Omega$ — the canonical 50 Ω FR4 microstrip numbers."},
+    {q:"You should switch to distributed (transmission-line) analysis when...",
+     opts:["The trace is longer than 1 inch, always", "Delay t_d is greater than or comparable to t_r/6", "The signal is digital rather than analog", "The board has more than 4 layers"], a:1,
+     why:"The threshold is a *ratio* of delay to rise time, not an absolute length — $t_d\\gtrsim t_r/6$ is the rule of thumb."},
+    {q:"What is the signal speed on FR4-class material (D_k ≈ 4)?",
+     num:6, tol:0.5, unit:"in/ns",
+     why:"$v=12/\\sqrt{D_k}=12/\\sqrt4=6\\text{ in/ns}$ — one of the most reused numbers in this course."},
+    {q:"The characteristic impedance $Z_0$ of a lossless transmission line depends on...",
+     opts:["The total length of the line", "The ratio L/C (per unit length), independent of length", "Only the dielectric constant", "The signal's rise time"], a:1,
+     why:"$Z_0=\\sqrt{L/C}$ uses per-unit-length values and is a property of the cross-sectional geometry, not the overall trace length."},
+    {q:"What is the spatial length occupied by a 100 ps edge traveling at 6 in/ns?",
+     num:0.6, tol:0.05, unit:"in",
+     why:"Spatial extent $= t_r \\times v = 0.1\\text{ ns}\\times6\\text{ in/ns}=0.6\\text{ in}$."},
+    {q:"\"Instantaneous impedance\" refers to...",
+     opts:["The final, settled DC resistance of the line", "The local Z₀ the traveling edge sees as it enters each new segment", "The impedance measured by an ohmmeter", "A synonym for characteristic impedance with no distinction"], a:1,
+     why:"The launched edge only ever \"sees\" the local characteristic impedance of the segment it's currently entering — this localizes an otherwise infinite distributed problem into a sequential, step-by-step one."}
+  ], "Lumped vs distributed quick check");
+});
+</script>
+</body>
+</html>

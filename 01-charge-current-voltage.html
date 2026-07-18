@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charge, Current, Voltage, Energy & Ohm's Law — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="01-charge-current-voltage.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part I · Foundations</span>
+    <h1>1. Charge, Current, Voltage, Energy &amp; Ohm's Law</h1>
+    <p class="subtitle">By the end of this page you can define charge, current, voltage, power and energy from scratch, compute the resistance of a real PCB trace, and solve a resistor network with KVL/KCL — the loop mindset that underlies everything else in this course.</p>
+
+    <h2>What electricity actually is</h2>
+    <p>Every idea in power and signal integrity — from a transmission line to a droop on a GPU rail — comes down to four quantities: charge, current, voltage, and energy. We build them from scratch, assuming only high-school algebra.</p>
+    <p>Electric <strong>charge</strong> $q$ is measured in coulombs (C). It's a fundamental property of matter, like mass. The smallest free charge is the electron's, $e = 1.602\times10^{-19}$ C (negative by convention). A coulomb is a lot of electrons: about $6.24\times10^{18}$ of them.</p>
+    <p>Charge by itself is static. What matters for circuits is charge <em>in motion</em>. We define <strong>current</strong> as the rate of charge flow:</p>
+    <p>$$I = \frac{dq}{dt}$$</p>
+    <p>Units: amperes (A) = coulombs per second (C/s). If you park a probe at one point in a wire and count how many coulombs stream past every second, that count — in C/s — is the current in amperes. Current is a flow rate, full stop.</p>
+    <p>A useful mental model — one we'll reuse constantly, all the way through transmission-line reflections and PDN droop — is the <strong>water analogy</strong>: charge is like water, current is the flow rate (liters/second) through a pipe, and voltage is like pressure driving that flow. Keep this picture handy; it scales surprisingly far.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — the water analogy</span>
+      Charge ↔ water. Current ↔ flow rate (how much water passes per second). Voltage ↔ pressure (what drives the flow). We'll reuse this analogy for reflections (a pressure wave hitting a pipe junction) and for PDN droop (a pressure drop when demand spikes).</div>
+
+    <p>It's worth pausing on why current is defined as a rate rather than an amount. If you only knew that 5 C of charge had passed a point somewhere in the last hour, you'd know almost nothing useful about the circuit — was it a steady trickle or one giant pulse? Current answers "how fast, right now," which is exactly the quantity that determines heating ($I^2R$ losses), magnetic field strength (Ampère's law), and — as you'll see all through this course — how much impedance a rail or trace presents to a fast-changing load.</p>
+
+    <h2>Voltage and energy</h2>
+    <p>If current is "how much charge moves," <strong>voltage</strong> is "how much energy each unit of charge carries." Formally, voltage is energy per unit charge:</p>
+    <p>$$V = \frac{dW}{dq}$$</p>
+    <p>Units: volts (V) = joules per coulomb (J/C). A 12 V battery gives 12 joules of energy to every coulomb of charge that flows through it. Voltage is always a <em>difference</em> between two points — "12 V" only makes sense relative to some reference (often called "ground," a name we'll immediately start questioning).</p>
+    <p>Multiply voltage by current and you get <strong>power</strong>:</p>
+    <p>$$P = VI \qquad \text{(watts = volts} \times \text{amps)}$$</p>
+    <p>and integrate power over time to get <strong>energy</strong>:</p>
+    <p>$$W = \int P\,dt$$</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — why PI is hard</span>
+      An Nvidia B200 GPU draws roughly 1100 W of power on a 0.9 V core rail. Rearranging $P=VI$:
+      $$I = \frac{P}{V} = \frac{1100\ \text{W}}{0.9\ \text{V}} \approx 1222\ \text{A}$$
+      Twelve hundred amps, at under a volt, delivered to a chip the size of a postage stamp, with the load current slewing by hundreds of amps in nanoseconds. That single number — over a thousand amps at sub-volt levels — is the entire reason power integrity exists as a discipline. Every millivolt of unwanted drop or noise is now a meaningful fraction of the 0.9 V budget.</div>
+
+    <p>Notice the asymmetry between charge/current (an amount and its rate) and voltage/energy (an amount and its rate, but per unit charge rather than per unit time). It's easy to conflate "high voltage" with "high energy" or "high current" with "high power" — but neither is automatically true. A 9 V battery and a car battery can both sit at a similar voltage, yet the car battery can deliver vastly more current (and therefore power) because of its internal construction. Power integrity engineering lives exactly at this intersection: a modern GPU rail is *low* voltage but has to support *enormous* current, which is precisely the combination that makes $P=VI$ hard to satisfy without the voltage sagging.</p>
+
+    <h2>Ohm's law and real resistance</h2>
+    <p>For an ordinary conductor, voltage and current are proportional:</p>
+    <p>$$V = IR$$</p>
+    <p>where $R$ (ohms, Ω) is resistance — literally how much a material resists carrying current for a given voltage. But $R$ isn't a free parameter; it comes from geometry and material. For a uniform conductor of length $\ell$, cross-sectional area $A$, and resistivity $\rho$:</p>
+    <p>$$R = \frac{\rho\,\ell}{A}$$</p>
+    <p>Copper's resistivity is $\rho \approx 1.7\times10^{-8}\ \Omega\cdot\text{m}$ — small, but not zero, and it matters enormously once you're pushing 1000+ amps.</p>
+    <p>PCB traces and planes are thin sheets, so it's convenient to define a <strong>sheet resistance</strong> $R_s = \rho/t$ (Ω per square, independent of the square's size) where $t$ is the copper thickness. Then for a trace of length $\ell$ and width $w$:</p>
+    <p>$$R = R_s\,\frac{\ell}{w} = R_s \times (\text{number of "squares"})$$</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — trace resistance</span>
+      A 1 oz copper trace ($t = 35\ \mu\text{m}$), 10 mm long, 0.2 mm wide:
+      $$R_s = \frac{\rho}{t} = \frac{1.7\times10^{-8}}{35\times10^{-6}} \approx 0.49\ \text{m}\Omega/\text{square}$$
+      Number of squares $= \ell/w = 10/0.2 = 50$. So
+      $$R = 0.49\ \text{m}\Omega \times 50 \approx 24\ \text{m}\Omega$$
+      Doesn't sound like much — until you multiply by 1200 A of GPU core current and realize that's tens of volts of potential IR drop if that were the only conduction path. This is exactly why real PDN traces are wide copper planes, not skinny traces (foreshadowing page 18).</div>
+
+    <p>Two practical notes before we move on. First, real resistivity is temperature-dependent — copper's $\rho$ rises roughly 0.4%/°C, so a trace or plane carrying heavy current heats up, its resistance climbs, it dissipates even more power, and the loop can (in extreme cases) run away thermally. This is one reason PDN copper is over-provisioned rather than sized to the bare DC-IR budget. Second, at DC and low frequency, current in a wide conductor distributes itself to minimize *total power dissipation*, which for a uniform conductor just means "spread out evenly." As you'll see on page 9, this picture breaks down completely at high frequency, where current instead redistributes to minimize *loop inductance* — a very different optimization with very different consequences.</p>
+
+    <h2>KVL, KCL, and combining resistors</h2>
+    <p><strong>Kirchhoff's Voltage Law (KVL):</strong> the sum of voltage drops around any closed loop is zero. This is just energy conservation — if you walk all the way around a loop and add up every rise and fall in potential, you must return to where you started.</p>
+    <p><strong>Kirchhoff's Current Law (KCL):</strong> the sum of currents into any node is zero. This is charge conservation — charge can't pile up or vanish at a junction, so whatever flows in must flow out.</p>
+    <p>From KVL/KCL you get the familiar combination rules: resistors in <strong>series</strong> add directly, $R_{eq} = R_1 + R_2 + \cdots$; in <strong>parallel</strong> their conductances add,</p>
+    <p>$$\frac{1}{R_{eq}} = \frac{1}{R_1} + \frac{1}{R_2} + \cdots$$</p>
+    <p>And the classic <strong>voltage divider</strong>: for $R_1$ in series with $R_2$ across a source $V_{in}$,</p>
+    <p>$$V_{out} = V_{in}\,\frac{R_2}{R_1+R_2}$$</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — the loop mindset</span>
+      Current always flows in a <strong>closed loop</strong>. There is no such thing as current flowing "into" a load without an equal current flowing back to the source. A "signal" and its "return" are not two separate things — they are one inseparable loop. Hold onto this: it is the single idea underneath transmission lines (page 6), return paths and ground bounce (page 9), and the entire power-delivery network (Part IV). Whenever you're tempted to think about "the signal wire" alone, immediately ask: "and where's the loop closed?"</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — "ground is one ideal 0 V node"</span>
+      Schematics draw a ground symbol as if it were a single perfect 0 V node everywhere. It isn't. Real return paths — planes, traces, vias — have nonzero impedance, and they carry real current, which means they develop real voltage differences across themselves. "Ground bounce," plane noise, and rail droop are all just Ohm's law and Faraday's law applied to the return path. We'll quantify this starting on page 9.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — "electrons zoom down the wire carrying the signal"</span>
+      Individual electrons drift at only millimeters per second under typical fields — glacially slow. What actually propagates at a large fraction of the speed of light (about half of $c$ in FR4, page 6) is <em>energy carried by electromagnetic fields</em> in the dielectric surrounding the conductors. The electrons barely move; the field pattern is what races down the line.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: deriving the series/parallel rules from KVL/KCL</summary><div>
+      <p>Consider two resistors $R_1,R_2$ carrying the same current $I$ in series (KCL at the junction node forces the same $I$ through both, since no current has anywhere else to go). By KVL, the total voltage across the pair is the sum of the two drops: $V = IR_1 + IR_2 = I(R_1+R_2)$, so the equivalent resistance is $R_1+R_2$.</p>
+      <p>Now put them in parallel: both share the same voltage $V$ across their terminals (they connect the same two nodes). Each carries its own current, $I_1=V/R_1$, $I_2=V/R_2$. By KCL the total current is $I = I_1+I_2 = V(1/R_1+1/R_2)$. So $V/I = R_{eq}$ satisfies $1/R_{eq}=1/R_1+1/R_2$.</p>
+      <p>The voltage divider follows directly: current through the series pair is $I=V_{in}/(R_1+R_2)$, and the voltage across $R_2$ alone is $V_{out}=IR_2=V_{in}R_2/(R_1+R_2)$.</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">DC network solver — loaded voltage divider <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="320"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Drag the sliders. Notice that adding a load resistor at the output pulls $V_{out}$ down from the unloaded divider value — the load resistance combines in parallel with $R_2$. This "loading effect" is the same idea behind why a PDN's impedance under load matters more than its open-circuit value.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Trace-resistance calculator <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Sweep the copper weight from 0.5 oz to 2 oz and watch resistance halve each time thickness doubles. This is exactly why PDN designers use thick copper pours and multiple planes instead of thin signal-style traces to carry hundreds of amps.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------- Demo 1: DC network solver / voltage divider ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const vin  = makeCtrl(ctrls, {label:"V<sub>in</sub>", min:1, max:48, step:0.1, value:12, unit:"V"});
+    const r1   = makeCtrl(ctrls, {label:"R<sub>1</sub>", min:1, max:1000, step:1, value:100, unit:"Ω"});
+    const r2   = makeCtrl(ctrls, {label:"R<sub>2</sub>", min:1, max:1000, step:1, value:100, unit:"Ω"});
+    const rl   = makeCtrl(ctrls, {label:"R<sub>load</sub> (max = open)", min:10, max:10000, step:10, value:10000, unit:"Ω",
+                  fmt: v => v >= 10000 ? "∞" : v.toFixed(0)});
+
+    function draw() {
+      const Vin = vin.get(), R1 = r1.get(), R2 = r2.get(), Rload = rl.get();
+      const isOpen = Rload >= 10000;
+      const R2load = isOpen ? R2 : (R2 * Rload) / (R2 + Rload);
+      const Itot = Vin / (R1 + R2load);
+      const Vout = Itot * R2load;
+      const Iload = isOpen ? 0 : Vout / Rload;
+      const I2 = Vout / R2;
+      const P = Vin * Itot;
+
+      const p = new Plot(canvas, {xmin:0, xmax:3, ymin:0, ymax:Math.max(Itot, I2, Iload, 0.001) * 1.2,
+        xlabel:"branch", ylabel:"current (A)"});
+      p.clear(); p.grid([{v:0.5,s:"I_tot"},{v:1.5,s:"I_R2"},{v:2.5,s:"I_load"}], undefined);
+      const bars = [[0.5, Itot, "#4fc3f7"], [1.5, I2, "#66d19e"], [2.5, Iload, "#f2b84f"]];
+      for (const [x, y, color] of bars) {
+        const xs = [x - 0.35, x - 0.35, x + 0.35, x + 0.35];
+        const ys = [0, y, y, 0];
+        p.trace(xs, ys, color, 6);
+      }
+      out.innerHTML = `V<sub>out</sub> = <b>${eng(Vout,"V")}</b> &nbsp; I<sub>total</sub> = <b>${eng(Itot,"A")}</b> &nbsp; I<sub>load</sub> = <b>${eng(Iload,"A")}</b> &nbsp; P<sub>total</sub> = <b>${eng(P,"W")}</b>`;
+    }
+    vin.onInput(draw); r1.onInput(draw); r2.onInput(draw); rl.onInput(draw); draw();
+  })();
+
+  /* ---------- Demo 2: trace resistance calculator ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+    const RHO = 1.7e-8; // ohm-meter, copper
+
+    const len  = makeCtrl(ctrls, {label:"Length ℓ", min:1, max:200, step:1, value:20, unit:"mm"});
+    const wid  = makeCtrl(ctrls, {label:"Width w", min:0.05, max:2, step:0.01, value:0.3, unit:"mm"});
+    const cu   = makeCtrl(ctrls, {label:"Copper weight", min:0, max:2, step:1, value:1,
+                  fmt: v => ["0.5 oz","1 oz","2 oz"][v]});
+    const cur  = makeCtrl(ctrls, {label:"Current I", min:0.1, max:20, step:0.1, value:2, unit:"A"});
+
+    function thicknessM(step) { return [17.5e-6, 35e-6, 70e-6][step]; }
+
+    function draw() {
+      const L = len.get() * 1e-3;      // m
+      const W = wid.get() * 1e-3;      // m
+      const t = thicknessM(cu.get());  // m
+      const I = cur.get();
+      const Rs = RHO / t;              // ohm/square
+      const squares = L / W;
+      const R = Rs * squares;
+      const drop = R * I;
+
+      // sweep R vs width at fixed length/thickness
+      const xs = [], ys = [];
+      for (let w = 0.05; w <= 2; w += 0.02) {
+        xs.push(w);
+        ys.push(Rs * (L / (w * 1e-3)));
+      }
+      const p = new Plot(canvas, {xmin:0.05, xmax:2, ymin:0, ymax:Math.max(...ys, R) * 1.15,
+        xlabel:"width (mm)", ylabel:"R (Ω)"});
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#4fc3f7");
+      p.vline(wid.get(), "#f2b84f", [5,4]);
+      p.label(wid.get(), Math.max(...ys) * 0.9, "chosen w", "#f2b84f");
+
+      out.innerHTML = `R<sub>s</sub> = <b>${eng(Rs,"Ω/sq")}</b> &nbsp; squares = <b>${squares.toFixed(1)}</b> &nbsp; R = <b>${eng(R,"Ω")}</b> &nbsp; IR drop @ ${I.toFixed(1)} A = <b>${eng(drop,"V")}</b>`;
+    }
+    len.onInput(draw); wid.onInput(draw); cu.onInput(draw); cur.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"What are the SI units of current?",
+     opts:["Coulombs (C)", "Coulombs per second (C/s)", "Joules per coulomb (J/C)", "Volts per second (V/s)"], a:1,
+     why:"Current is the rate of charge flow, $I=dq/dt$, so its units are C/s — which we name amperes."},
+    {q:"Which law expresses conservation of charge at a circuit node?",
+     opts:["Kirchhoff's Voltage Law (KVL)", "Kirchhoff's Current Law (KCL)", "Ohm's Law", "Coulomb's Law"], a:1,
+     why:"KCL says the currents into a node sum to zero — charge can't accumulate or vanish at a junction, which is exactly charge conservation."},
+    {q:"A 12 V source drives a 4 Ω resistor. What current flows (A)?",
+     num:3, tol:0.1, unit:"A",
+     why:"Ohm's law: $I=V/R=12/4=3\\ \\text{A}$."},
+    {q:"A 1 oz copper trace has $R_s\\approx0.5\\ \\text{m}\\Omega/\\text{square}$ and spans 40 squares. What is its resistance (mΩ)?",
+     num:20, tol:2, unit:"mΩ",
+     why:"$R=R_s\\times\\text{squares}=0.5\\ \\text{m}\\Omega\\times40=20\\ \\text{m}\\Omega$."},
+    {q:"An Nvidia B200 GPU draws 1100 W on a 0.9 V core rail. What is the core current (A)?",
+     num:1222, tol:30, unit:"A",
+     why:"$I=P/V=1100/0.9\\approx1222\\ \\text{A}$ — this is why PI engineering is so demanding at the rack scale."},
+    {q:"What must be true of a signal trace's return current?",
+     opts:["It must form a closed loop with the signal trace", "It spreads out to infinity and is not really needed", "It only matters for AC signals, not DC", "It flows only through the power supply"], a:0,
+     why:"Current always flows in a closed loop. The 'return' is not optional bookkeeping — it is physically inseparable from the signal current, and its path/impedance shapes everything from ground bounce to crosstalk."}
+  ], "Charge, Current, Voltage & Ohm's Law — quick check");
+});
+</script>
+</body>
+</html>

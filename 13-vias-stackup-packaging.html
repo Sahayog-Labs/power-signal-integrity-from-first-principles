@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vias, Stackup & Packaging Interconnect — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="13-vias-stackup-packaging.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part III · High-Speed Links</span>
+    <h1>13. Vias, Stackup & Packaging Interconnect</h1>
+    <p class="subtitle">Learn to see a via not as "a hole that connects layers" but as a tuned stub and impedance discontinuity — and learn how the stackup decisions around it set impedance, return path, crosstalk, and PDN all at once.</p>
+
+    <h2>Anatomy of a via: capacitance, inductance, and a hidden antenna</h2>
+    <p>Every time a signal needs to change routing layers — top layer to an inner stripline, say — it rides through a plated-through hole: a via. Mechanically a via is a cylindrical barrel of copper drilled through the whole board and plated on the inside wall, with a round pad on every layer it touches and a clearance ("antipad") cut into any plane layer it must <em>not</em> short to.</p>
+    <p>Electrically, that geometry is not "just a wire." The barrel is a short, thick, low-inductance rod in isolation, but the pads sitting close to the plane layers form small parallel-plate capacitors, and the barrel threading through the antipad clearances behaves like a short inductor in series with the signal path. Typical numbers for a standard 62-mil PCB via: barrel inductance on the order of <b>0.5–1 nH</b>, pad-to-plane capacitance on the order of <b>0.3–0.6 pF</b>. Neither number is scary by itself — but you met this exact combination on page 3: at a few GHz, half a nanohenry already has an impedance comparable to a "perfect" decoupling capacitor's. A via is a small, unavoidable L-C speed bump on every signal that changes layers, and on multi-Gbps channels these speed bumps add up.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "A via is just a wire between layers." In reality, at multi-GHz frequencies a via is a lumped L-C discontinuity <em>and</em>, if it has an unused barrel stub, a tuned quarter-wave resonator that can notch out your signal's own Nyquist frequency. Treating it as an ideal connector is one of the most common sources of "my simulation looked fine but the lab eye is closed."</div>
+
+    <h2>The via-stub quarter-wave resonance</h2>
+    <p>Most boards are drilled with a single through-hole via that spans the entire board thickness, even when the signal only needs to travel from, say, the top layer to an inner layer two-thirds of the way down. Below the point where the signal actually breaks out, the rest of the drilled barrel is still there, plated, electrically connected — but doing nothing except dangling off the signal path. That leftover length is the <b>via stub</b>, and it behaves exactly like a length of open-circuited transmission line hanging off the real signal net.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why an open stub creates a notch</summary><div>
+      <p>An open-circuited transmission line stub of length $\ell$ and characteristic impedance $Z_0$ presents an input impedance (from standard transmission-line theory) of</p>
+      <p>$$Z_{in}(\omega) = -jZ_0\cot(\beta \ell), \qquad \beta = \frac{\omega}{v} = \frac{2\pi f}{v}$$</p>
+      <p>where $v$ is the propagation velocity in the stub's dielectric. As $\beta\ell \to \pi/2$ (i.e. the stub length approaches a quarter of the guided wavelength, $\ell = \lambda/4$), $\cot(\beta\ell)\to 0$ and $Z_{in}\to 0$ — the open stub, paradoxically, looks like a <em>short circuit</em> to the main signal path at that one frequency. A shunt short pulls energy off the line and reflects/absorbs it, carving a deep notch in the transmitted signal (insertion loss, $S_{21}$) right at that frequency. Since $\lambda = v/f$, the resonant condition $\ell=\lambda/4$ becomes:</p>
+      <p>$$f_{res} = \frac{v}{4\ell} = \frac{c}{4\,\ell\,\sqrt{D_{k,eff}}}$$</p>
+      <p>using $v = c/\sqrt{D_{k,eff}}$ for the effective dielectric constant the stub sees. This is exactly analogous to an organ pipe closed at one end: it resonates when its length is a quarter wavelength of the note.</p>
+    </div></details>
+
+    <div class="box rule"><span class="box-title">📏 Via-stub resonance</span>
+      $$f_{res} = \frac{c}{4\,L_{stub}\sqrt{D_{k,eff}}}$$
+      A longer stub resonates lower; a higher effective dielectric constant also pulls the resonance down. This is a hard, unforgiving number — if it lands inside your signal's bandwidth, you get a real notch, not a rounding error.</div>
+
+    <p>Baking in $D_{k,eff}\approx4$ (typical stripline effective dielectric constant), here is what stub length buys you:</p>
+    <table>
+      <thead><tr><th>Residual stub length</th><th>Resonant notch frequency</th><th>Bites which standard's Nyquist?</th></tr></thead>
+      <tbody>
+        <tr><td>120 mil</td><td>≈ 12.3 GHz</td><td>PCIe Gen4 (8 GHz Nyquist) and closing in on Gen5</td></tr>
+        <tr><td>60 mil</td><td>≈ 24.6 GHz</td><td>25 Gbps NRZ links (~12.5 GHz Nyquist) with margin to spare, but close to 56G NRZ</td></tr>
+        <tr><td>40 mil</td><td>≈ 36.9 GHz</td><td>56G PAM4 (~14 GHz Nyquist) safe, but crowding 112G PAM4</td></tr>
+        <tr><td>20 mil</td><td>≈ 73.8 GHz</td><td>112G PAM4 (28 GHz Nyquist) safe; watch for 224G PAM4 (56 GHz Nyquist) margin</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      A 62-mil board is drilled all the way through for a via that breaks out on layer 3 of 12, only 12 mil down. The unused stub below is roughly 50 mil. Its resonance: $f_{res} = \dfrac{3\times10^8}{4\times(50\times2.54\times10^{-5})\times\sqrt{4}} \approx 29.5$ GHz. A 112G PAM4 link (28 GHz Nyquist) sits right underneath that notch — a marginal design that will show up as an unexplained eye-height cliff in the lab.</div>
+
+    <h2>Fixing the stub: backdrilling and the design hierarchy</h2>
+    <p>Guidance used across the industry: keep the residual stub under about <b>15 mil for links above 10 Gbps</b>, pushing $f_{res}$ safely past 100 GHz. There is a hierarchy of fixes, cheapest first:</p>
+    <ol>
+      <li><b>Strategic layer routing (free).</b> Route the signal so it breaks out near the bottom of the board (or route the return trip the other direction) so the natural stub is already short. Costs nothing but routing discipline.</li>
+      <li><b>Backdrilling (standard practice).</b> After the board is drilled and plated, a second, larger-diameter drill removes the unused barrel from the back side, leaving only a short residual stub (typically controlled to ±5–10 mil tolerance by the fab). This is now routine on any board carrying multi-Gbps signals.</li>
+      <li><b>Blind/buried vias (expensive).</b> A via drilled only partway through the stack (blind, from an outer layer to an inner one) or entirely inside the stack (buried) has no stub by construction. It requires extra lamination cycles and sequential build-up, raising fab cost and cycle time substantially — reserved for the highest-density, highest-speed regions (package-adjacent breakout, HBM channels).</li>
+    </ol>
+
+    <h2>Stackup design: one decision, four consequences</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      The stackup — layer count, dielectric materials, and which layers are signal vs. plane — is the single decision that simultaneously sets controlled impedance, the return-current path, crosstalk, and the PDN's high-frequency capacitance. You cannot optimize any one of these in isolation.</div>
+    <p>Every signal layer needs a reference plane immediately adjacent to it (page 9's return-current-hugging argument only works if there <em>is</em> a plane to hug). Keep each signal/return pair tight — a small dielectric height between a trace and its reference plane gives low loop inductance and tight field confinement (less crosstalk to neighboring layers). Where two signal layers must share a stackup slot to save layer count ("dual stripline," two signal layers back-to-back between one pair of planes), you trade layer count for crosstalk: the two signal layers see each other's fields directly, with no plane between them, so they must be more conservatively spaced or orthogonally routed. Alternating routing direction (X on one layer, Y on the next) minimizes the length over which any two layers run parallel. Finally, place power and ground plane pairs directly adjacent to each other wherever the stackup allows: a thin dielectric between a solid power plane and a solid ground plane forms a low-inductance, broadband decoupling capacitor "for free" — the interplane capacitance you'll quantify on page 17.</p>
+
+    <h2>Reference-plane transitions and stitching vias</h2>
+    <p>When a trace changes layers, its <em>return current</em> must change reference planes too — and if the two reference planes aren't already the same net, that return current needs a physical path: a via connecting the two planes near the signal via. Rule of thumb: place a ground stitching via within roughly a tenth of a wavelength of the signal via, which in practice means <b>under about 100–150 mil</b> for the frequencies this course cares about. Skip the stitching via and the return current is forced into a long detour (through whatever plane connection exists, however far away) — enlarging the effective current loop, which page 9 already told you means more radiated EMI, more crosstalk, and an impedance discontinuity right at the layer transition.</p>
+
+    <h2>Packaging interconnect: FCBGA, interposers, and 3D integration</h2>
+    <p>The via-and-stackup story doesn't stop at the PCB edge — it continues inside the chip package, which is itself a miniature, extremely dense multilayer interconnect. In a flip-chip BGA (FCBGA) package, the bare die is mounted face-down and connected to the package substrate through an array of tiny solder bumps (C4 bumps, tens of microns pitch), and the package substrate then fans that dense grid out to the much coarser BGA balls that solder onto the PCB. Every one of those transitions — die bump, package via, BGA ball — carries its own L and C, and package traces themselves are microstrip/stripline structures subject to the exact same stub and reference-plane rules as the board.</p>
+    <p>For the highest-bandwidth, highest-density connections — most notably GPU-to-HBM stacks — the package itself is often a <b>2.5D interposer</b>: a silicon or organic layer sitting between the die(s) and the substrate, carrying extremely fine-pitch redistribution wiring (µm-scale traces, µbumps) so that thousands of parallel HBM data/address/command lines can be routed in the small footprint between the GPU die and the memory stacks. Two competing interposer approaches dominate industry practice: <b>CoWoS</b> (chip-on-wafer-on-substrate, a full silicon interposer under both dies) and <b>EMIB</b> (embedded multi-die interconnect bridge, a small silicon bridge only under the die-to-die interface, saving interposer area). Push further and you get true <b>3D stacking</b> — dies bonded directly on top of each other through-silicon vias (TSVs) — which is exactly how HBM itself builds its DRAM stack, and increasingly how logic dies are stacked on top of other logic or cache dies.</p>
+    <p>Nvidia's platforms live and breathe this hierarchy: an NVLink or HBM signal originates on the GPU die, crosses the die-to-interposer bumps, traverses interposer or package routing, crosses package-to-board balls, and finally travels board traces and vias to its destination — four distinct interconnect domains in series, each with its own impedance, loss, and via-stub behavior, and each contributing its own slice to the PDN hierarchy you'll build in Part IV.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Via-stub resonance notch calculator <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2 (placed after theory it exercises) ============ -->
+    <h2>Stackup builder</h2>
+    <p>Use the tool below to build a stackup, pick which layer to inspect, and see whether it has an adjacent reference plane and what characteristic impedance its geometry gives.</p>
+    <div class="demo">
+      <div class="demo-head">Layer-stack & impedance builder <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="360"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ================= Demo 1: via-stub resonance ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const stub = makeCtrl(ctrls, { label: "Residual stub length L<sub>stub</sub>", min: 5, max: 150, step: 1, value: 60, unit: "mil" });
+    const dk = makeCtrl(ctrls, { label: "Effective dielectric constant D<sub>k,eff</sub>", min: 2.5, max: 4.5, step: 0.1, value: 4.0 });
+
+    const NYQ = [
+      { f: 16, label: "PCIe6 Nyquist (16 GHz)", color: "#ffb74d" },
+      { f: 28, label: "112G PAM4 Nyquist (28 GHz)", color: "#ff8a65" },
+      { f: 56, label: "224G PAM4 Nyquist (56 GHz)", color: "#e57373" }
+    ];
+
+    function draw() {
+      const Lmil = stub.get(), Dk = dk.get();
+      const Lm = Lmil * 25.4e-6;
+      const c = 3e8;
+      const fresHz = c / (4 * Lm * Math.sqrt(Dk));
+      const fresGHz = fresHz / 1e9;
+
+      const p = new Plot(canvas, { xmin: 0.1, xmax: 80, ymin: -40, ymax: 2, xlog: true, xlabel: "frequency (GHz)", ylabel: "|S21| (dB)" });
+      p.clear(); p.grid();
+
+      const xs = [], ys = [];
+      const bw = Math.max(fresGHz * 0.06, 0.3); // notch width scales with resonance freq
+      for (let lf = Math.log10(0.1); lf <= Math.log10(80); lf += 0.004) {
+        const f = Math.pow(10, lf);
+        const baseline = -0.03 * f; // gentle broadband roll-off
+        const notch = -26 / (1 + Math.pow((f - fresGHz) / bw, 2));
+        xs.push(f); ys.push(baseline + notch);
+      }
+      p.trace(xs, ys, "#4fc3f7", 2);
+
+      for (const n of NYQ) { p.vline(n.f, n.color, [5, 4]); p.label(n.f, 1.5, n.label, n.color); }
+      p.vline(fresGHz, "#81c784", [2, 2]);
+      p.label(fresGHz, -38, `f_res = ${fresGHz.toFixed(1)} GHz`, "#81c784");
+
+      let hits = NYQ.filter(n => Math.abs(fresGHz - n.f) / n.f < 0.15).map(n => n.label.split(" Nyquist")[0]);
+      const verdict = hits.length ? `⚠️ IN-BAND — notch lands near ${hits.join(", ")}` : "✅ Clear of the listed Nyquist frequencies";
+
+      out.innerHTML = `Resonant notch: <b>${eng(fresHz, "Hz")}</b> (${fresGHz.toFixed(1)} GHz) &nbsp;|&nbsp; ${verdict}`;
+    }
+    stub.onInput(draw); dk.onInput(draw); draw();
+  })();
+
+  /* ================= Demo 2: stackup builder ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const layers = makeCtrl(ctrls, { label: "Number of layers N", min: 4, max: 32, step: 2, value: 12 });
+    const inspect = makeCtrl(ctrls, { label: "Inspect layer #", min: 1, max: 32, step: 1, value: 3 });
+    const h = makeCtrl(ctrls, { label: "Dielectric height per layer h", min: 2, max: 10, step: 0.2, value: 4, unit: "mil" });
+    const w = makeCtrl(ctrls, { label: "Trace width w", min: 3, max: 15, step: 0.2, value: 6, unit: "mil" });
+    const Dk = makeCtrl(ctrls, { label: "Dielectric constant D<sub>k</sub>", min: 2.2, max: 4.5, step: 0.1, value: 4.0 });
+    const style = makeCtrl(ctrls, { label: "Routing style", min: 0, max: 1, step: 1, value: 0, fmt: v => v < 0.5 ? "Alternating S/P (good)" : "Layer-saving dual stripline (risky)" });
+
+    const t = 1.4; // 1oz copper, mil — fixed
+
+    function buildStack(N, styleMode) {
+      const roles = new Array(N);
+      roles[0] = "S"; roles[N - 1] = "S";
+      if (styleMode < 0.5) {
+        // strict alternation for interior layers: P,S,P,S,...
+        for (let i = 1; i < N - 1; i++) roles[i] = (i % 2 === 1) ? "P" : "S";
+      } else {
+        // layer-saving: blocks of [P,S,S,S] repeating through interior
+        for (let i = 1; i < N - 1; i++) {
+          const j = (i - 1) % 4;
+          roles[i] = (j === 0) ? "P" : "S";
+        }
+      }
+      // assign plane nets alternating GND/PWR for flavor
+      let pToggle = 0;
+      const planeNet = new Array(N).fill("");
+      for (let i = 0; i < N; i++) if (roles[i] === "P") { planeNet[i] = (pToggle % 2 === 0) ? "GND" : "PWR"; pToggle++; }
+      return { roles, planeNet };
+    }
+
+    function nearestPlaneDist(roles, i, dir) {
+      let d = 0, k = i;
+      while (true) {
+        k += dir;
+        if (k < 0 || k >= roles.length) return null;
+        d++;
+        if (roles[k] === "P") return d;
+      }
+    }
+
+    function microstripZ0(hh, ww, tt, dk) { return 87 / Math.sqrt(dk + 1.41) * Math.log(5.98 * hh / (0.8 * ww + tt)); }
+    function striplineZ0(bTot, ww, tt, dk) { return 60 / Math.sqrt(dk) * Math.log(1.9 * bTot / (0.8 * ww + tt)); }
+
+    function draw() {
+      const N = Math.round(layers.get());
+      let insp = Math.min(Math.round(inspect.get()), N);
+      const hh = h.get(), ww = w.get(), dk = Dk.get(), sm = style.get();
+      const { roles, planeNet } = buildStack(N, sm);
+      const i = insp - 1;
+
+      // canvas: draw stack as horizontal bars
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const cw = canvas.clientWidth || 700, ch = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 360));
+      const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw; canvas.height = bh; canvas.style.height = ch + "px";
+      }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, cw, ch);
+      const top = 14, bot = ch - 14, left = 40, right = cw - 200;
+      const rowH = (bot - top) / N;
+      for (let k = 0; k < N; k++) {
+        const y = top + k * rowH;
+        const isPlane = roles[k] === "P";
+        g.fillStyle = isPlane ? (planeNet[k] === "GND" ? "#3b4a6b" : "#5a4a3b") : "#e2843a";
+        g.fillRect(left, y + 1, right - left, rowH - 2);
+        if (k === i) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(left, y + 1, right - left, rowH - 2); }
+        g.fillStyle = "#e8ecf5"; g.font = "11px Consolas, monospace"; g.textBaseline = "middle";
+        const label = isPlane ? `L${k + 1}: ${planeNet[k]} plane` : `L${k + 1}: signal`;
+        g.fillText(label, left + 6, y + rowH / 2);
+      }
+
+      let z0, kind, flag = false;
+      if (roles[i] !== "S") {
+        z0 = NaN; kind = "plane layer — not a signal, no Z0";
+      } else {
+        const dAbove = nearestPlaneDist(roles, i, -1);
+        const dBelow = nearestPlaneDist(roles, i, +1);
+        if (dAbove === null && dBelow === null) { flag = true; kind = "isolated signal — NO reference plane at all"; z0 = NaN; }
+        else if (dAbove === null || dBelow === null) {
+          const d = (dAbove === null) ? dBelow : dAbove;
+          z0 = microstripZ0(d * hh, ww, t, dk); kind = `microstrip (single reference, ${d} layer${d > 1 ? "s" : ""} away)`;
+          if (d > 1) flag = true;
+        } else {
+          const bTot = (dAbove + dBelow) * hh;
+          z0 = striplineZ0(bTot, ww, t, dk); kind = `stripline (planes ${dAbove}+${dBelow} layers away)`;
+          if (dAbove > 1 && dBelow > 1) flag = true;
+        }
+      }
+
+      const target = 50;
+      const g2 = g;
+      // small Z0 bar vs 50 ohm target
+      const barX = right + 20, barY = top, barW = 140, barH = bot - top;
+      g2.strokeStyle = "#3b4a6b"; g2.strokeRect(barX, barY, barW, barH);
+      const maxZ = 120;
+      const zClamped = isFinite(z0) ? Math.max(0, Math.min(maxZ, z0)) : 0;
+      const by = barY + barH * (1 - zClamped / maxZ);
+      g2.fillStyle = flag ? "#e57373" : "#81c784";
+      if (isFinite(z0)) g2.fillRect(barX, by, barW, barH - (by - barY));
+      const targetY = barY + barH * (1 - target / maxZ);
+      g2.strokeStyle = "#ffd54f"; g2.setLineDash([4, 4]); g2.beginPath(); g2.moveTo(barX, targetY); g2.lineTo(barX + barW, targetY); g2.stroke(); g2.setLineDash([]);
+      g2.fillStyle = "#ffd54f"; g2.font = "11px system-ui"; g2.fillText("50 Ω target", barX + 4, targetY - 4);
+
+      out.innerHTML = `Layer ${insp} of ${N}: <b>${kind}</b>${isFinite(z0) ? ` — Z<sub>0</sub> ≈ <b>${z0.toFixed(1)} Ω</b>` : ""}` +
+        (flag ? ` &nbsp; <span style="color:#e57373">⚠️ flagged — insufficient/no adjacent reference plane</span>` : ` &nbsp; ✅ has an adjacent reference plane`);
+    }
+    layers.onInput(draw); inspect.onInput(draw); h.onInput(draw); w.onInput(draw); Dk.onInput(draw); style.onInput(draw); draw();
+  })();
+
+  /* ================= Quiz (spec: 7 questions) ================= */
+  renderQuiz("quiz1", [
+    { q: "A 20-mil residual via stub at D_k,eff = 4 (the '112G case') resonates at about:", num: 74, tol: 6, unit: "GHz",
+      why: "$f_{res}=c/(4\\ell\\sqrt{D_{k,eff}}) = 3\\times10^8/(4\\times20\\times25.4\\times10^{-6}\\times2)\\approx 73.8$ GHz." },
+    { q: "To push a via-stub resonance to a higher frequency, out of band, you should:", opts: ["Lengthen the stub", "Shorten the stub (backdrill)", "Increase the dielectric constant", "Add more antipad clearance"], a: 1,
+      why: "$f_{res}\\propto 1/\\ell$ — shortening the stub (backdrilling) raises the resonant frequency out of the signal band." },
+    { q: "Industry guidance for maximum residual stub length above 10 Gbps is approximately:", opts: ["1 mil", "15 mil", "60 mil", "120 mil"], a: 1,
+      why: "≈15 mil keeps the resonance safely above 100 GHz for typical stripline Dk." },
+    { q: "When a signal changes reference planes across a layer transition, the return current needs:", opts: ["Nothing — ground is one ideal node", "A nearby ground stitching via", "A larger antipad", "A longer stub"], a: 1,
+      why: "Without a stitching via within roughly 100-150 mil, return current is forced into a large detour loop." },
+    { q: "Stackup reference-plane assignment simultaneously affects:", opts: ["Only impedance", "Only crosstalk", "Impedance, return path, crosstalk, and PDN — all of them", "Only EMI"], a: 2,
+      why: "One stackup decision controls controlled impedance, the return path, inter-layer crosstalk, and interplane PDN capacitance at once." },
+    { q: "Roughly how many PCB layers does a B200-class Nvidia GPU board use?", num: 28, tol: 6, unit: "layers",
+      why: "Modern AI-GPU boards run roughly 24–32 layers to fit signal, plane, and PDN requirements." },
+    { q: "2.5D integration for stacking HBM next to a GPU die typically uses:", opts: ["A ribbon cable", "An interposer (e.g. CoWoS or EMIB)", "A backplane connector", "A flex PCB only"], a: 1,
+      why: "CoWoS (full silicon interposer) and EMIB (embedded bridge) are the two dominant 2.5D approaches for die-to-HBM integration." }
+  ], "Vias, stackup & packaging quick check");
+});
+</script>
+</body>
+</html>

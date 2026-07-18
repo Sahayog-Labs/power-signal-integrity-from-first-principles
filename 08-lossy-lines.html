@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. Lossy Lines: Skin Effect, Dielectric Loss & Rise-Time Degradation — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="08-lossy-lines.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part II · The Interconnect</span>
+    <h1>8. Lossy Lines: Skin Effect, Dielectric Loss &amp; Rise-Time Degradation</h1>
+    <p class="subtitle">Give the "perfect" transmission line from page 6 its real-world tax bill — and learn to budget it in dB per inch per gigahertz.</p>
+
+    <h2>The RLGC upgrade</h2>
+    <p>Page 6 modeled the trace as a lossless ladder of series inductance $L$ and shunt capacitance $C$ per unit length. Real copper and real dielectric add two more per-unit-length elements: a series resistance $R(f)$ (the conductor isn't perfect) and a shunt conductance $G(f)$ (the dielectric isn't a perfect insulator). Both are frequency-dependent, and both make the characteristic impedance itself slightly complex and frequency-dependent:</p>
+    <p>$$Z_0(\omega) = \sqrt{\frac{R(\omega)+j\omega L}{G(\omega)+j\omega C}}$$</p>
+    <p>At the frequencies this course cares about (hundreds of MHz to tens of GHz), $R\ll\omega L$ and $G\ll\omega C$, so $Z_0$ stays close to the lossless $\sqrt{L/C}$ — but $R$ and $G$ still steal real power from the signal as it propagates. That loss is captured by the <strong>attenuation constant</strong> $\alpha$ (in nepers or dB per unit length), split into two physically distinct pieces:</p>
+    <p>$$\alpha = \alpha_c + \alpha_d$$</p>
+    <p>$\alpha_c$ is <strong>conductor loss</strong> (from $R$, dominated by skin effect) and $\alpha_d$ is <strong>dielectric loss</strong> (from $G$, dominated by the loss tangent of the board material). They have different frequency scaling laws, which is the whole story of this page.</p>
+
+    <h2>Skin effect: conductor loss</h2>
+    <p>At DC, current fills the entire cross-section of a conductor uniformly. As frequency rises, the changing magnetic field inside the conductor induces eddy currents that oppose current in the interior and reinforce it at the surface — current crowds toward the outer skin. The characteristic penetration depth is the <strong>skin depth</strong>:</p>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — skin depth</span>
+      $$\delta = \sqrt{\frac{\rho}{\pi f \mu}} = \sqrt{\frac{2}{\omega\mu\sigma}}$$
+      For copper ($\rho\approx1.7\times10^{-8}\,\Omega\!\cdot\!\text{m}$, $\mu\approx\mu_0$): $\delta\approx\mathbf{2.1\ \mu m}$ at 1 GHz, falling as $1/\sqrt f$ — about $0.66\ \mu\text{m}$ at 10 GHz. Once $\delta$ is much smaller than the conductor's physical thickness, essentially all the current squeezes into that thin shell, so the effective AC resistance rises roughly as $R_{ac}\propto 1/\delta \propto \sqrt f$, and therefore <strong>$\alpha_c\propto\sqrt f$</strong>.</div>
+
+    <p>Physically: a 1 oz copper trace is about 35 µm thick, so at 1 GHz the conducting shell (≈2 µm on each face) is using only a small fraction of the available copper. This is exactly why widening a trace or plane doesn't help conductor loss nearly as much at GHz frequencies as you'd expect from DC resistance alone — the extra width in the <em>middle</em> of the conductor isn't carrying current anyway.</p>
+    <p>There's a second, related effect worth knowing by name: <strong>proximity effect</strong>. A signal trace and its return plane carry opposing currents, and each conductor's field pushes the other's current toward the surface that faces it — so on a microstrip, the skin-effect current on the trace concentrates preferentially on its <em>bottom</em> face (closest to the plane), and the plane's return current concentrates in the strip of plane directly beneath the trace, reinforcing exactly the "return current hugs the trace" picture you'll build out fully on page 9.</p>
+
+    <h2>Dielectric loss</h2>
+    <p>The board's dielectric is a lossy capacitor: it absorbs some energy from the oscillating E-field every cycle, characterized by the <strong>loss tangent</strong> (a.k.a. dissipation factor, $\text{Df}$, $\tan\delta$). Typical values: FR4 $\tan\delta\approx0.02$; "low-loss" laminates (Megtron-6 class) $\approx0.002$–$0.004$; ultra-low-loss materials used for 112G/224G SerDes $\approx0.001$–$0.002$. Because each cycle loses a fixed <em>fraction</em> of the stored energy, and there are more cycles per second at higher frequency, dielectric attenuation scales linearly:</p>
+    <p>$$\alpha_d \propto f\tan\delta$$</p>
+    <p>This is the critical asymmetry: $\alpha_c$ grows like $\sqrt f$ (sublinear) while $\alpha_d$ grows like $f$ (linear). At low frequency conductor loss dominates; keep raising frequency and dielectric loss inevitably overtakes it, no matter how good the copper is. Lowering $\tan\delta$ (better laminate) pushes that crossover higher, but it never eliminates it.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "Loss is negligible until very high frequency." It is not — loss accumulates with both <strong>length</strong> and <strong>frequency</strong>, and at multi-gigabit Nyquist rates it routinely reaches 15–30 dB, enough to flatten an eye diagram to nothing without equalization. You must budget it quantitatively, not wave your hands at it.</div>
+
+    <h2>Surface roughness — the loss you forget about</h2>
+    <p>Copper foil isn't smooth; manufacturing leaves a rough texture (often intentionally, to improve adhesion to the dielectric). When the skin depth becomes comparable to the size of the roughness bumps (roughly above 5–10 GHz), current is forced to follow the bumpy actual surface path instead of a smooth plane, effectively lengthening its path and raising loss further — often by <strong>20–30% or more</strong> above 10 GHz. Models like Hammerstad–Jensen (a correction multiplier on smooth-copper loss) and the more detailed Huray "snowball" model (treating roughness as a cluster of conducting spheres) are used in serious simulation, but for hand budgeting, treat roughness as a multiplicative fudge factor on top of the smooth-copper skin-effect number — smoother foils (RTF, VLP, HVLP) buy back a meaningful fraction of your loss budget at no cost in $\tan\delta$.</p>
+
+    <h2>Budgeting loss in dB/in/GHz</h2>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — loss budget</span>
+      A practical, single-number figure of merit used constantly in industry: total loss (dB) $\approx$ <strong>(dB/in/GHz)</strong> $\times$ length(in) $\times$ frequency(GHz). Low-loss stacks run about <strong>0.1 dB/in/GHz</strong>; ordinary FR4-class stacks run <strong>0.1–0.2 dB/in/GHz</strong>. As a checkpoint: 112G PAM4 long-reach channels typically budget around <strong>28 dB at the 28 GHz Nyquist frequency</strong> across the whole channel.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — loss budget</span>
+      A 10-inch FR4 trace (figure of merit 0.2 dB/in/GHz) evaluated at 8 GHz: $$\text{Loss} = 10\times0.2\times8 = 16\ \text{dB}$$ Sixteen decibels of voltage attenuation at the signal's Nyquist frequency is enormous — that's the high harmonics almost gone, leaving a slow, rounded edge. This single number is why long FR4 traces at multi-Gbps rates are simply not viable without either a better laminate, a shorter channel, or equalization (page 12).</div>
+
+    <h2>What loss does to the waveform: rise-time degradation</h2>
+    <p>A lossy line behaves like a low-pass filter: it attenuates high frequencies more than low ones (both $\alpha_c$ and $\alpha_d$ grow with $f$), so the high-harmonic content that makes up a sharp edge (recall Fourier, page 5) gets selectively stripped away as the wave propagates. The practical consequence is that edges slow down and eyes close. A convenient (and surprisingly accurate for well-behaved channels) way to combine the input edge with the line's own degradation is root-sum-of-squares:</p>
+    <p>$$t_{r,out} \approx \sqrt{t_{r,in}^2 + t_{r,line}^2}$$</p>
+    <p>where $t_{r,line}$ is the rise time the channel alone would impose on an infinitely fast input step. This RSS combining is the same trick used everywhere edges pass through independent, roughly-Gaussian-acting low-pass stages — you'll meet it again analyzing overall channel/receiver jitter budgets. The direct fix for a channel whose native loss is simply too large is <strong>equalization</strong> — deliberately boosting the high frequencies back up before or after the lossy channel — which is the whole subject of page 12.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Loss vs frequency: conductor + dielectric <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <p>Watch the crossover frequency in the demo above as you drop $\tan\delta$: a better laminate doesn't remove dielectric loss, it just buys you more clean bandwidth before dielectric loss takes over — exactly the trade every high-speed PCB material selection makes.</p>
+
+    <h2>Skin depth, made visual</h2>
+    <p>It helps enormously to actually see how thin the "useful" copper becomes at gigahertz frequencies. The demo below draws a cross-section of a 1 oz (35 µm) copper conductor and shades the layer that's actually carrying current at your chosen frequency.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Skin-depth visualizer <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="300"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <div class="box key"><span class="box-title">🔑 Nvidia-relevant example</span>
+      Consider an NVLink or PCIe Gen5/Gen6 channel on a B200-class board that must cross a board connector, roughly 8 inches of PCB, and a retimer before reaching the far chip — all at a Nyquist frequency in the tens of GHz. Even on a good low-loss laminate at 0.1 dB/in/GHz, that channel alone racks up $8\times0.1\times(\text{Nyquist GHz})$ dB of pure PCB loss before you even count connector and package contributions. This is precisely why 24–32-layer boards for AI GPU platforms specify ultra-low-$\tan\delta$ dielectrics and smooth (low-roughness) copper foils for their highest-speed layers — every 0.01 shaved off $\tan\delta$ directly buys back gigahertz of usable bandwidth on links that are already loss-budget-constrained.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why skin depth follows $\sqrt{\rho/(\pi f \mu)}$</summary><div>
+      <p>Inside a conductor, Maxwell's equations reduce (for a good conductor where displacement current is negligible next to real conduction current) to a diffusion equation for the current density $J$:</p>
+      <p>$$\nabla^2 J = j\omega\mu\sigma J$$</p>
+      <p>For a plane conductor surface with current flowing parallel to it, the 1-D solution decaying into the bulk is $J(x)=J_0 e^{-x/\delta}e^{-jx/\delta}$, i.e. an exponentially decaying, phase-lagging current density, where</p>
+      <p>$$\delta = \sqrt{\frac{2}{\omega\mu\sigma}} = \sqrt{\frac{1}{\pi f \mu\sigma}} = \sqrt{\frac{\rho}{\pi f\mu}}$$</p>
+      <p>using $\rho=1/\sigma$. At $x=\delta$, the current density has fallen to $1/e\approx37\%$ of its surface value — that depth is the practical "thickness" of the conducting shell. Because effective resistance for a fixed conductor scales inversely with the conducting cross-sectional area, and that area now scales with $\delta$ instead of the full geometric thickness, $R_{ac}\propto1/\delta\propto\sqrt f$, which is the origin of the $\sqrt f$ conductor-loss law used throughout this page.</p>
+    </div></details>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  const RHO_CU = 1.68e-8;   // ohm-m
+  const MU0 = 4 * Math.PI * 1e-7;
+
+  function skinDepth(f) { return Math.sqrt(RHO_CU / (Math.PI * f * MU0)); }
+
+  /* ================= DEMO 1: loss vs frequency ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const tand = makeCtrl(ctrls, { label: "Dielectric tanδ", min: 0.001, max: 0.02, step: 0.0005, value: 0.02, fmt: v => v.toFixed(4) });
+    const rough = makeCtrl(ctrls, { label: "Copper roughness factor", min: 1.0, max: 1.5, step: 0.01, value: 1.1, fmt: v => v.toFixed(2) + "×" });
+    const len = makeCtrl(ctrls, { label: "Trace length", min: 1, max: 30, step: 1, value: 10, unit: "in" });
+    const cursorExp = makeCtrl(ctrls, { label: "Cursor frequency", min: -1, max: 1.7, step: 0.01, value: 1,
+      fmt: v => eng(Math.pow(10, v) * 1e9, "Hz") });
+
+    const KC = 0.08;  // dB/in at 1 GHz reference for conductor loss (sqrt f)
+    const KD = 4.0;   // dB/in per unit tanδ per GHz for dielectric loss (linear f)
+
+    function alphaC(fGHz, roughF) { return KC * Math.sqrt(fGHz) * roughF; }
+    function alphaD(fGHz, td) { return KD * td * fGHz; }
+
+    function draw() {
+      const td = tand.get(), rf = rough.get(), L = len.get();
+      const fCursorGHz = Math.pow(10, cursorExp.get());
+
+      const xs = [], yc = [], yd = [], yt = [];
+      for (let e = -1; e <= 1.7; e += 0.01) {
+        const fGHz = Math.pow(10, e);
+        xs.push(fGHz * 1e9);
+        const ac = alphaC(fGHz, rf), ad = alphaD(fGHz, td);
+        yc.push(ac); yd.push(ad); yt.push(ac + ad);
+      }
+      const p = new Plot(canvas, { xmin: 1e8, xmax: 5e10, ymin: 0, ymax: Math.max(...yt) * 1.15 + 0.05, xlog: true, xlabel: "frequency (Hz)", ylabel: "loss (dB/in)" });
+      p.clear(); p.grid();
+      p.trace(xs, yc, "#4fc3f7", 2);
+      p.trace(xs, yd, "#ffb74d", 2);
+      p.trace(xs, yt, "#ef5350", 2.4);
+
+      // crossover frequency: KC*sqrt(f) = KD*td*f  -> sqrt(f) = KC/(KD*td) -> f = (KC/(KD*td))^2
+      const fcGHz = Math.pow(KC / (KD * td), 2);
+      p.vline(fcGHz * 1e9, "#8391ab", [4, 4]);
+      p.label(fcGHz * 1e9, Math.max(...yt) * 1.1, "crossover", "#8391ab");
+
+      const acAtCursor = alphaC(fCursorGHz, rf), adAtCursor = alphaD(fCursorGHz, td);
+      const totalDbAtCursor = (acAtCursor + adAtCursor) * L;
+
+      out.innerHTML =
+        `<span style="color:#4fc3f7">■ conductor</span> &nbsp; <span style="color:#ffb74d">■ dielectric</span> &nbsp; <span style="color:#ef5350">■ total</span><br>` +
+        `Crossover frequency ≈ <b>${eng(fcGHz * 1e9, "Hz")}</b> &nbsp; ` +
+        `At cursor (${eng(fCursorGHz * 1e9, "Hz")}), total for ${L} in ≈ <b>${totalDbAtCursor.toFixed(1)} dB</b>`;
+    }
+    [tand, rough, len, cursorExp].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ================= DEMO 2: skin depth visualizer ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const fctrl = makeCtrl(ctrls, { label: "Frequency", min: 6, max: 10.6, step: 0.02, value: 9,
+      fmt: v => eng(Math.pow(10, v), "Hz") });
+
+    const T_COND = 35e-6; // 1 oz copper, meters
+
+    function draw() {
+      const f = Math.pow(10, fctrl.get());
+      const delta = skinDepth(f);
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 600, h = 300;
+      const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw; canvas.height = bh; canvas.style.height = h + "px";
+      }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+
+      // draw conductor cross-section: full block, with shaded skin layer top+bottom
+      const cx = w / 2, cw = 260, ch = 90, cy = h / 2 - ch / 2;
+      g.fillStyle = "#3b4a6b";
+      g.fillRect(cx - cw / 2, cy, cw, ch);
+
+      const scalePxPerM = ch / (T_COND * 2.2); // fit thickness to box with margin
+      const shellPx = Math.min(ch / 2, delta * scalePxPerM);
+
+      g.fillStyle = "rgba(79,195,247,0.65)";
+      g.fillRect(cx - cw / 2, cy, cw, shellPx);
+      g.fillRect(cx - cw / 2, cy + ch - shellPx, cw, shellPx);
+
+      g.strokeStyle = "#4fc3f7"; g.lineWidth = 1.5;
+      g.strokeRect(cx - cw / 2, cy, cw, ch);
+
+      g.fillStyle = "#dce3f0"; g.font = "13px system-ui"; g.textAlign = "center";
+      g.fillText("1 oz copper trace, 35 µm thick", cx, cy - 14);
+      g.fillStyle = "#93a0b8"; g.font = "11px Consolas, monospace";
+      g.fillText("shaded = conducting shell (skin depth δ = " + eng(delta, "m") + ")", cx, cy + ch + 22);
+
+      const ratio = Math.max(1, T_COND / (2 * delta));
+      out.innerHTML = `f = <b>${eng(f, "Hz")}</b> &nbsp; δ = <b>${eng(delta, "m")}</b> &nbsp; ` +
+        `effective R<sub>ac</sub>/R<sub>dc</sub> ≈ <b>${ratio.toFixed(2)}×</b>`;
+    }
+    fctrl.onInput(draw);
+    draw();
+  })();
+
+  /* -------- quiz -------- */
+  renderQuiz("quiz1", [
+    { q: "Skin depth of copper at 1 GHz is approximately", num: 2.1, tol: 0.4, unit: "µm",
+      why: "$\\delta=\\sqrt{\\rho/(\\pi f\\mu)}\\approx2.1\\,\\mu$m at 1 GHz for copper." },
+    { q: "Dielectric loss ($\\alpha_d$) scales with frequency as", opts: ["constant", "√f", "f (linear)", "f²"], a: 2,
+      why: "Dielectric loss is proportional to $f\\tan\\delta$ — linear in frequency." },
+    { q: "Conductor (skin-effect) loss ($\\alpha_c$) scales with frequency as", opts: ["constant", "√f", "f (linear)", "f²"], a: 1,
+      why: "Effective AC resistance rises as $1/\\delta\\propto\\sqrt f$, so $\\alpha_c\\propto\\sqrt f$." },
+    { q: "Total loss for a 10-inch trace at 0.15 dB/in/GHz, evaluated at 10 GHz", num: 15, tol: 1.5, unit: "dB",
+      why: "$10\\times0.15\\times10=15$ dB." },
+    { q: "Above roughly 10 GHz on a good laminate, which loss mechanism dominates?", opts: ["Conductor (skin effect)", "Dielectric loss", "They stay equal forever", "Neither — loss vanishes"], a: 1,
+      why: "Because $\\alpha_d\\propto f$ eventually overtakes $\\alpha_c\\propto\\sqrt f$ no matter how good the copper is." },
+    { q: "Skin depth of copper at 10 GHz is approximately", num: 0.66, tol: 0.15, unit: "µm",
+      why: "$\\delta\\propto1/\\sqrt f$, so at 10× the frequency, $\\delta$ shrinks by $\\sqrt{10}\\approx3.16$: $2.1/3.16\\approx0.66\\,\\mu$m." },
+    { q: "Passing through a lossy line, a digital edge's rise time", opts: ["stays exactly the same", "increases (edge slows, eye closes)", "decreases (edge sharpens)", "becomes negative"], a: 1,
+      why: "Loss is a low-pass filter — it strips high-frequency (fast-edge) content, so rise time increases and the eye closes." }
+  ], "Lossy lines check");
+});
+</script>
+</body>
+</html>

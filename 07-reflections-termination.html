@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7. Reflections, Termination & Bounce Diagrams — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="07-reflections-termination.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part II · The Interconnect</span>
+    <h1>7. Reflections, Termination &amp; Bounce Diagrams</h1>
+    <p class="subtitle">Learn to predict, with a pencil and a grid, exactly what voltage shows up at any point on a transmission line at any moment — and how to make the ringing stop.</p>
+
+    <h2>The reflection coefficient</h2>
+    <p>Page 6 left you with a picture of a launched edge marching down a line, seeing only the local characteristic impedance $Z_0$ instant by instant. That picture holds right up until the edge hits a place where the impedance changes — the end of the trace, a via, a connector, a branch. At that boundary, some of the wave's energy carries on into the new impedance and some bounces back toward the source. The fraction that bounces back is the <strong>reflection coefficient</strong>, and it is the single most useful number in signal integrity.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — the reflection coefficient</span>
+      For a line of characteristic impedance $Z_0$ terminated in a load $Z_L$,
+      $$\Gamma = \frac{Z_L - Z_0}{Z_L + Z_0}$$
+      $\Gamma$ is the ratio of reflected voltage to incident voltage at that boundary. It is always between $-1$ and $+1$ for a passive load. Three landmarks you must know cold: an <strong>open</strong> ($Z_L\to\infty$) gives $\Gamma=+1$ (full reflection, same polarity — voltage doubles at the open end); a <strong>short</strong> ($Z_L=0$) gives $\Gamma=-1$ (full reflection, inverted); and a <strong>matched</strong> load ($Z_L=Z_0$) gives $\Gamma=0$ — no reflection at all, the wave simply disappears into the load as if the line went on forever.</p>
+    </div>
+
+    <p>The complementary quantity is the <strong>transmission coefficient</strong> $\tau$, the fraction of the incident voltage that actually appears across the load:</p>
+    <p>$$\tau = 1+\Gamma = \frac{2Z_L}{Z_L+Z_0}$$</p>
+    <p>Notice $\tau$ can exceed 1 — at an open end $\tau=2$, meaning the voltage at that node is <em>double</em> the incident wave. That is not free energy; it is what happens when the reflected wave and incident wave add up in phase at a node that, by definition, must carry the sum of an outgoing and incoming wave.</p>
+
+    <p>Engineers often report reflections in decibels as <strong>return loss</strong>, a voltage-ratio (20×) quantity per the global dB convention:</p>
+    <p>$$RL_{\text{dB}} = -20\log_{10}|\Gamma|$$</p>
+    <p>A large return loss (in dB) is <em>good</em> — it means $|\Gamma|$ is small. $|\Gamma|=0.1$ gives $RL=20$ dB; $|\Gamma|=1$ (total reflection) gives 0 dB.</p>
+
+    <p>A useful mental picture, reusing the water analogy from page 1: think of the transmission line as a pipe of a certain diameter (its characteristic impedance) carrying a pressure pulse. If the pipe suddenly narrows or opens into a tank, some of the pressure wave reflects back up the pipe — exactly like the "water hammer" bang you hear when a valve slams shut. The size of the bang is set by how different the new opening is from the pipe's own impedance.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: deriving Γ from boundary conditions</summary><div>
+      <p>At the load boundary, decompose the line voltage and current into a forward (incident) traveling wave and a backward (reflected) traveling wave: $v^+, i^+$ and $v^-, i^-$. On a lossless line the two are tied together by the characteristic impedance in opposite senses because the backward wave travels the other direction:</p>
+      <p>$$i^+ = \frac{v^+}{Z_0}, \qquad i^- = -\frac{v^-}{Z_0}$$</p>
+      <p>At the boundary itself, the total voltage and current must satisfy Ohm's law into the load:</p>
+      <p>$$V = v^+ + v^-, \qquad I = i^+ + i^- = \frac{v^+ - v^-}{Z_0}, \qquad V = I\,Z_L$$</p>
+      <p>Substitute:</p>
+      <p>$$v^+ + v^- = Z_L\,\frac{v^+-v^-}{Z_0}$$</p>
+      <p>Multiply out and collect $v^-$ terms:</p>
+      <p>$$v^-(Z_0+Z_L) = v^+(Z_L-Z_0) \quad\Rightarrow\quad \Gamma \equiv \frac{v^-}{v^+} = \frac{Z_L-Z_0}{Z_L+Z_0}$$</p>
+      <p>The same algebra applies at the <em>source</em> end, just with the driver's output impedance $Z_S$ playing the role of $Z_L$ (and the "load" being the line looking back at the source): $\Gamma_S=(Z_S-Z_0)/(Z_S+Z_0)$.</p>
+    </div></details>
+
+    <h2>Source-side reflections and the launched wave</h2>
+    <p>Every real driver has some non-zero output impedance $Z_S$. The line therefore has <em>two</em> boundaries that can reflect: the far (load) end with $\Gamma_L$, and the near (source) end with</p>
+    <p>$$\Gamma_S = \frac{Z_S - Z_0}{Z_S+Z_0}$$</p>
+    <p>When the driver switches, it doesn't launch its full swing onto the line — the line looks like a resistor $Z_0$ to the driver at the first instant (that's what "the edge only sees the local $Z_0$" means from page 6), so the source and the line form a voltage divider:</p>
+    <p>$$V_0 = V_{src}\,\frac{Z_0}{Z_S+Z_0}$$</p>
+    <p>This $V_0$ is the amplitude of the wave that actually launches down the line. It then reflects at the load with $\Gamma_L$, travels back, reflects again at the source with $\Gamma_S$, and so on — pinging back and forth, each round trip multiplying the traveling wave by $\Gamma_S\Gamma_L$, until (if $|\Gamma_S\Gamma_L|<1$, which it always is for passive impedances) the whole line settles to the final DC value you'd get from simple resistor-divider theory: $V_{final}=V_{src}\,Z_L/(Z_S+Z_L)$.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — a 50 Ω line into a 75 Ω load</span>
+      A driver launches a 1 V step down a $Z_0=50\,\Omega$ line into a $Z_L=75\,\Omega$ load (e.g. a slightly mismatched receiver). $$\Gamma_L = \frac{75-50}{75+50}=\frac{25}{125}=+0.2$$ A 1 V incident wave produces a $0.2$ V reflected wave; the voltage that actually appears at the load is $1\times\tau = 1\times1.2=1.2$ V the instant the wave arrives. The return loss is $-20\log_{10}(0.2)=14$ dB — a real but modest mismatch, the kind you'd see from an under-terminated DDR receiver.</div>
+
+    <h2>The bounce (lattice) diagram</h2>
+    <p>To track a signal that bounces multiple times, engineers draw a <strong>bounce diagram</strong> (also called a lattice diagram): a grid with position along one axis and time along the other, where each traveling wave is a diagonal line, and every time it crosses a boundary it "kinks" and continues at the reflected amplitude. You don't need to draw it by hand once you see the pattern — the demo below runs the exact same bookkeeping numerically — but you must understand the structure, because it is exactly how a real oscilloscope trace on an unterminated line will look: a <strong>staircase</strong> that steps toward its final value once every round trip.</p>
+    <p>The round-trip time is $2t_d$, where $t_d$ is the one-way propagation delay of the line. That means the waveform at either end updates in steps spaced $2t_d$ apart, and — this is the connection back to page 4 — if $\Gamma_S\Gamma_L$ is positive and close to $+1$, the staircase overshoots and rings just like an underdamped RLC circuit settling toward its final value with period $2t_d$ playing the role of the ringing period. An unterminated line <em>is</em> a resonator; the transmission line's distributed L and C are doing exactly the energy-sloshing that page 4 described for lumped components, except now the "loop" has physical length and the ringing period is set by the round-trip delay instead of $2\pi\sqrt{LC}$.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — superposition of arrivals</span>
+      The voltage at the load at time $t$ is simply the sum of every wave that has arrived there by that time: $V_{load}(t)=(1+\Gamma_L)\sum_n V_0(\Gamma_S\Gamma_L)^n$ for every bounce $n$ whose wave has had time to arrive. This geometric series is why the waveform always converges (for passive terminations) to the simple resistor-divider answer, no matter how many times it bounces first.
+    </div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Bounce-diagram reflection explorer <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <h2>Choosing a termination</h2>
+    <p>If reflections cause overshoot, ringing, and eye closure, the fix is to remove the impedance discontinuity that causes them — by adding a resistor that makes $\Gamma_S$ or $\Gamma_L$ (or both) equal to zero. There are a handful of standard recipes, each with different trade-offs in power, topology restrictions, and cost:</p>
+
+    <table>
+      <tr><th>Termination</th><th>Where / value</th><th>Pros</th><th>Cons</th></tr>
+      <tr><td><strong>Series (source)</strong></td><td>$R = Z_0-Z_S$ in series at the driver</td><td>Zero static (DC) power; simple, one resistor</td><td>Only works point-to-point; half-amplitude wave travels the line until it doubles at an open receiver</td></tr>
+      <tr><td><strong>Parallel (end)</strong></td><td>$R=Z_0$ to ground (or $V_{dd}$) at the receiver</td><td>Works for multidrop buses; clean single-step arrival</td><td>Burns continuous static power whenever the line is driven high</td></tr>
+      <tr><td><strong>Thévenin (dual)</strong></td><td>Two resistors, receiver to both rails, parallel combination $=Z_0$</td><td>Sets a DC bias point; historically used before better options existed</td><td>Burns power in <em>both</em> logic states — the least power-efficient option; mostly obsolete today</td></tr>
+      <tr><td><strong>AC (R+C)</strong></td><td>$R=Z_0$ in series with a capacitor to ground at the receiver</td><td>No static DC power (cap blocks DC)</td><td>Needs a large cap for low-frequency content; adds a pole</td></tr>
+      <tr><td><strong>Differential / ODT</strong></td><td>On-die termination inside the receiver silicon</td><td>No external parts; standard since DDR2</td><td>Fixed values set by the I/O standard; less flexible for exotic topologies</td></tr>
+    </table>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — an unterminated line rings</span>
+      Take $Z_0=50\,\Omega$, a low-impedance driver $Z_S=10\,\Omega$, and an open receiver $Z_L\to\infty$ (a common CMOS input, essentially no DC load). Then $\Gamma_S=(10-50)/(10+50)=-0.667$ and $\Gamma_L=+1$. The launched wave is $V_0=V_{src}\cdot 50/60=0.833\,V_{src}$. At the open end it doubles immediately: $0.833\times(1+1)=1.667\,V_{src}$ — a huge overshoot spike, roughly 67% above the final settled value of $V_{src}$. The wave then reflects at the source with $-0.667$, comes back, doubles again at the load, and the staircase rings — decaying because $|\Gamma_S\Gamma_L|=0.667<1$ — settling toward $V_{src}$ over several round trips. This is exactly the "ringing and staircase settling" you'll see on a scope probing an unterminated bus.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "A short trace never needs termination." Not true — what matters is <strong>edge rate versus delay</strong> (the lumped/distributed threshold from page 6), not absolute physical length. A 1-inch trace driven with a 20 ps edge has $t_d\approx170$ ps, which is comfortably larger than $t_r/6\approx3.3$ ps — strongly distributed, and it will ring exactly like the worked example above if left unterminated. Modern GPU and HBM edge rates are fast enough that "short" traces on the same package substrate can still need real termination.</div>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Termination comparator <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <p>Notice the pattern that will recur constantly once you reach the PI chapters: <strong>parallel-style terminations are electrically clean but burn continuous static power</strong>, while series termination is power-free but topology-limited. Exactly the same tension — clean voltage regulation versus power dissipation — shows up again when you size decoupling networks and choose VRM architectures later in the course. Reflections and power are never really separate problems.</p>
+
+    <div class="box key"><span class="box-title">🔑 Nvidia-relevant example</span>
+      A B200-class GPU package routes dozens of HBM3e data lanes across a few millimeters of substrate at multi-Gbps rates with sub-100 ps edges. Even that tiny physical distance is strongly distributed by the page-6 threshold, and an unterminated or poorly-matched stub — a via stub, a package-to-interposer transition, an unused branch — reflects enough energy to eat directly into the already razor-thin HBM timing margin. This is exactly why HBM PHY design spends so much effort on controlled, closely-matched ODT values and minimal stub length: at these edge rates, "short" no longer means "safe."</div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* -------- shared lattice/bounce simulator -------- */
+  function simulateBounce(Z0, ZS, ZL, td, Vsrc, tMax) {
+    const GS = (ZS - Z0) / (ZS + Z0);
+    const GL = (ZL - Z0) / (ZL + Z0);
+    const V0 = Vsrc * Z0 / (ZS + Z0);
+    const events = []; // {t, dv} step events for load node
+    const eventsSrc = [{ t: 0, dv: V0 }];
+    let n = 0;
+    while (true) {
+      const tArriveLoad = (2 * n + 1) * td;
+      if (tArriveLoad > tMax + td) break;
+      const fwdAmp = V0 * Math.pow(GS * GL, n);
+      events.push({ t: tArriveLoad, dv: fwdAmp * (1 + GL) });
+      const tArriveSrc = (2 * n + 2) * td;
+      if (tArriveSrc <= tMax + td) {
+        const backAmp = GL * fwdAmp;
+        eventsSrc.push({ t: tArriveSrc, dv: backAmp * (1 + GS) });
+      }
+      n++;
+      if (n > 200) break;
+    }
+    return { GS, GL, V0, events, eventsSrc, Vfinal: Vsrc * ZL / (ZS + ZL) };
+  }
+
+  function stepWaveform(events, tMax, dt) {
+    const xs = [], ys = [];
+    let v = 0, ei = 0;
+    events.sort((a, b) => a.t - b.t);
+    for (let t = -dt; t <= tMax + dt; t += dt) {
+      while (ei < events.length && events[ei].t <= t) {
+        xs.push(events[ei].t); ys.push(v);
+        v += events[ei].dv;
+        xs.push(events[ei].t); ys.push(v);
+        ei++;
+      }
+      xs.push(t); ys.push(v);
+    }
+    return { xs, ys };
+  }
+
+  /* ================= DEMO 1: bounce diagram ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const z0 = makeCtrl(ctrls, { label: "Z<sub>0</sub> (line)", min: 25, max: 100, step: 1, value: 50, unit: "Ω" });
+    const zs = makeCtrl(ctrls, { label: "Z<sub>S</sub> (driver)", min: 1, max: 100, step: 1, value: 10, unit: "Ω" });
+    const zl = makeCtrl(ctrls, { label: "Z<sub>L</sub> (load)", min: 10, max: 2000, step: 1, value: 2000, unit: "Ω", fmt: v => v >= 2000 ? "∞ (open)" : v.toFixed(0) });
+    const td = makeCtrl(ctrls, { label: "Line delay t<sub>d</sub>", min: 0.1, max: 2, step: 0.01, value: 0.5, unit: "ns" });
+
+    function draw() {
+      const Z0 = z0.get(), ZS = zs.get(), ZLraw = zl.get(), Td = td.get();
+      const ZL = ZLraw >= 2000 ? 1e6 : ZLraw;
+      const Vsrc = 1.0;
+      const tMax = 10 * Td;
+      const sim = simulateBounce(Z0, ZS, ZL, Td, Vsrc, tMax);
+      const { xs, ys } = stepWaveform(sim.events, tMax, Td / 60);
+
+      let ymax = sim.Vfinal, ymin = 0;
+      for (const y of ys) { if (y > ymax) ymax = y; if (y < ymin) ymin = y; }
+      const pad = Math.max(0.3, (ymax - ymin) * 0.2);
+      ymax += pad; ymin -= pad;
+
+      const p = new Plot(canvas, { xmin: 0, xmax: tMax, ymin, ymax, xlabel: "time (ns)", ylabel: "V_load (V)" });
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#4fc3f7", 2.2);
+      p.hline(sim.Vfinal, "#66bb6a", [5, 4]);
+      p.label(tMax * 0.7, sim.Vfinal, "final = " + eng(sim.Vfinal, "V"), "#66bb6a");
+
+      let peak = ymax - pad, overshoot = sim.Vfinal !== 0 ? (peak - sim.Vfinal) / Math.abs(sim.Vfinal) * 100 : 0;
+      out.innerHTML =
+        `Γ<sub>S</sub> = <b>${sim.GS.toFixed(3)}</b> &nbsp; Γ<sub>L</sub> = <b>${sim.GL.toFixed(3)}</b> &nbsp;` +
+        `Launch V₀ = <b>${eng(sim.V0, "V")}</b> &nbsp; Ringing period 2t<sub>d</sub> = <b>${eng(2 * Td * 1e-9, "s")}</b> &nbsp;` +
+        `Peak overshoot ≈ <b>${overshoot.toFixed(0)}%</b> &nbsp; Final settled V = <b>${eng(sim.Vfinal, "V")}</b>`;
+    }
+    [z0, zs, zl, td].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ================= DEMO 2: termination comparator ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const z0 = makeCtrl(ctrls, { label: "Z<sub>0</sub> (line)", min: 25, max: 100, step: 1, value: 50, unit: "Ω" });
+    const zsraw = makeCtrl(ctrls, { label: "Driver Z<sub>S</sub> (raw)", min: 1, max: 100, step: 1, value: 8, unit: "Ω" });
+    const tdc = makeCtrl(ctrls, { label: "Line delay t<sub>d</sub>", min: 0.1, max: 2, step: 0.01, value: 0.5, unit: "ns" });
+    const term = makeCtrl(ctrls, { label: "Termination", min: 0, max: 3, step: 1, value: 0, fmt: v => ["None", "Series", "Parallel", "Thévenin"][v] });
+
+    function draw() {
+      const Z0 = z0.get(), ZSraw = zsraw.get(), Td = tdc.get(), T = term.get();
+      const Vsrc = 1.0, ZLraw = 1e5; // high-impedance CMOS-like receiver
+      let ZSeff = ZSraw, ZLeff = ZLraw, Pnone = 0, Pseries = 0, Pparallel, Pthev;
+
+      const Rseries = Math.max(Z0 - ZSraw, 0);
+      const Rparallel = Z0;
+      const Rth1 = 2 * Z0, Rth2 = 2 * Z0; // combine to Z0, biased mid-rail
+
+      if (T === 1) { ZSeff = ZSraw + Rseries; } // series
+      if (T === 2) { ZLeff = (ZLraw * Rparallel) / (ZLraw + Rparallel); } // parallel
+      if (T === 3) { const Rcomb = 1 / (1 / Rth1 + 1 / Rth2); ZLeff = (ZLraw * Rcomb) / (ZLraw + Rcomb); }
+
+      const sim = simulateBounce(Z0, ZSeff, ZLeff, Td, Vsrc, 10 * Td);
+      const { xs, ys } = stepWaveform(sim.events, 10 * Td, Td / 60);
+
+      let ymax = 0, ymin = 0;
+      for (const y of ys) { if (y > ymax) ymax = y; if (y < ymin) ymin = y; }
+      const pad = Math.max(0.3, (ymax - ymin) * 0.2);
+      const p = new Plot(canvas, { xmin: 0, xmax: 10 * Td, ymin: ymin - pad, ymax: ymax + pad, xlabel: "time (ns)", ylabel: "V_load (V)" });
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#ffb74d", 2.2);
+      p.hline(sim.Vfinal, "#66bb6a", [5, 4]);
+
+      // DC static power for each termination type at this ZS
+      const Ipar = Vsrc / (ZSraw + Rparallel);
+      Pparallel = Ipar * Ipar * Rparallel;
+      const Rcomb = 1 / (1 / Rth1 + 1 / Rth2);
+      const Ith = Vsrc / (ZSraw + Rcomb);
+      Pthev = Ith * Ith * (Rth1 + Rth2) / 2; // continuous current path, both states similar order
+
+      out.innerHTML =
+        `Selected: <b>${["None", "Series", "Parallel", "Thévenin"][T]}</b> &nbsp; Γ<sub>S</sub>=<b>${sim.GS.toFixed(3)}</b> Γ<sub>L</sub>=<b>${sim.GL.toFixed(3)}</b><br>` +
+        `Static power burned — None: <b>0 mW</b> &nbsp; Series: <b>0 mW</b> &nbsp; ` +
+        `Parallel: <b>${eng(Pparallel, "W")}</b> &nbsp; Thévenin: <b>${eng(Pthev, "W")}</b> (draws current in <em>both</em> logic states)`;
+    }
+    [z0, zsraw, tdc, term].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* -------- quiz -------- */
+  renderQuiz("quiz1", [
+    { q: "A 50 Ω line drives a 100 Ω load. What is Γ?", num: 0.333, tol: 0.02,
+      why: "$\\Gamma=(100-50)/(100+50)=1/3=0.333$." },
+    { q: "What is the return loss (dB) for $|\\Gamma|=0.1$?", num: 20, tol: 1, unit: "dB",
+      why: "$RL=-20\\log_{10}(0.1)=20$ dB." },
+    { q: "An open-circuit line end reflects with", opts: ["Γ = 0", "Γ = −1", "Γ = +1", "Γ = 0.5"], a: 2,
+      why: "Open means $Z_L\\to\\infty$, so $\\Gamma=(Z_L-Z_0)/(Z_L+Z_0)\\to+1$: full reflection, same polarity." },
+    { q: "Series (source) termination sets the added resistor to", opts: ["$Z_0+Z_S$", "$Z_0-Z_S$", "$Z_0\\times Z_S$", "$Z_S/2$"], a: 1,
+      why: "You want the total driver-side impedance ($Z_S+R$) to equal $Z_0$, so $R=Z_0-Z_S$." },
+    { q: "Line delay $t_d=0.5$ ns. What is the ringing period on an unterminated line?", num: 1, tol: 0.05, unit: "ns",
+      why: "Ringing period = round-trip time = $2t_d = 1$ ns." },
+    { q: "Which termination style burns zero static DC power?", opts: ["Parallel to ground", "Thévenin (dual)", "Series (source)", "AC with no capacitor"], a: 2,
+      why: "Series termination has no DC path to ground/Vdd — current only flows while switching." },
+    { q: "A 0.5 V incident wave hits a fully open receiver. What voltage appears there the instant it arrives?", num: 1.0, tol: 0.05, unit: "V",
+      why: "At an open end $\\tau=1+\\Gamma=2$, so $0.5\\,\\text{V}\\times2=1.0$ V." }
+  ], "Reflections & termination check");
+});
+</script>
+</body>
+</html>

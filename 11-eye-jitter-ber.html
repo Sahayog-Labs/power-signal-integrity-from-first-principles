@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eye Diagrams, Jitter & BER — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="11-eye-jitter-ber.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part III · High-Speed Links</span>
+    <h1>11. Eye Diagrams, Jitter &amp; BER</h1>
+    <p class="subtitle">Learn to read the single most important diagnostic picture in high-speed digital design — the eye diagram — and the statistics (jitter, bathtub curves, BER) that decide whether a link is "closed enough" to fail in the field.</p>
+
+    <h2>The eye diagram: a thousand bits, one picture</h2>
+    <p>Imagine capturing a long serial bitstream on an oscilloscope, then slicing it into one-bit-wide segments (each segment is one <b>unit interval</b>, or UI) and overlaying every slice on top of the others, triggered to a common clock edge. Where the traces overlap densely you get a blur; where they don't, you see a clean gap. That overlaid picture is the <b>eye diagram</b> — named because the open region in the middle resembles a human eye.</p>
+    <p>Two measurements dominate everything else:</p>
+    <ul>
+      <li><b>Eye height</b> — the vertical opening at the center of the eye — is your <b>voltage margin</b>. A smaller eye height means less room between "definitely a 1" and "definitely a 0" before a comparator misfires.</li>
+      <li><b>Eye width</b> — the horizontal opening at the decision threshold — is your <b>timing margin</b>. A smaller eye width means the receiver's sampling clock has less room to land correctly before it samples the wrong bit.</li>
+    </ul>
+    <p>The eye closes — shrinks in height and/or width — whenever something distorts, delays, or adds noise to the bitstream. The usual suspects, all of which you've already met individually:</p>
+    <ul>
+      <li><b>ISI (inter-symbol interference)</b> from channel loss and reflections (Chapters 7–8) — energy from one bit smears into the next.</li>
+      <li><b>Crosstalk</b> (Chapter 9) — energy from a neighboring aggressor line adds noise.</li>
+      <li><b>Jitter</b> — random timing wobble on the edges themselves.</li>
+      <li><b>Voltage noise</b> from any source, including — critically — <b>power-rail noise</b>. This is the explicit SI↔PI bridge: a noisy VDD doesn't just look like a PI problem on a scope; it directly closes SerDes eyes, which is why PI engineers are judged partly on downstream eye quality.</li>
+    </ul>
+    <p>Every serial standard (PCIe, USB, Ethernet, DDR) specifies an <b>eye mask</b> — a forbidden keep-out region in the middle of the eye — measured at a target bit-error rate. If the measured eye (after equalization) stays outside the mask, the link passes compliance.</p>
+    <p>In practice you rarely capture a true eye diagram by literally overlaying a scope trace bit after bit in real time at multi-Gbps rates — the electronics can't keep up. Real-time and equivalent-time sampling oscilloscopes instead grab one sample per trigger (or a short burst), across millions of trigger events, and let the persistence display do the overlaying statistically. Simulation tools build the same picture computationally: run a long pseudo-random bit sequence (PRBS) through the channel model, slice the resulting waveform into UI-length windows, and stack them. Either way, the more UIs you accumulate, the further into the statistical tails of RJ you can see — which matters enormously once you get to the bathtub curve later in this chapter, because a "clean-looking" eye built from only a few thousand bits can hide a catastrophic tail that only shows up after $10^{9}$–$10^{12}$ bits.</p>
+
+    <h2>Jitter: not one thing, but a zoo of things</h2>
+    <p>Jitter is the deviation of a signal edge from its ideal position in time. It's not a single random process — it's usefully split into two broad statistical families that combine to make total jitter:</p>
+    <p>$$TJ = RJ \otimes DJ$$</p>
+    <p>(the total-jitter distribution is the <i>convolution</i> of the random-jitter distribution with the deterministic-jitter distribution — meaning every possible RJ value gets "smeared" onto every possible DJ value).</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      <b>RJ (random jitter)</b> is Gaussian and, in principle, <b>unbounded</b> — its tails extend forever, just with rapidly vanishing probability. It's usually thermal/electronic noise in origin and is fully characterized by one number, its standard deviation $\sigma_{RJ}$. <b>DJ (deterministic jitter)</b> is <b>bounded</b> (peak-to-peak) and repeatable/predictable given the same conditions. Because RJ's tails never truly end, you cannot "wait out" a bad RJ budget — it always costs you more margin as you demand a lower error rate.</div>
+
+    <p>DJ itself has recognizable subtypes, each with its own physical cause:</p>
+    <ul>
+      <li><b>PJ (periodic jitter)</b> — jitter that repeats at a fixed rate, classically from a switching power supply (SMPS) or other periodic aggressor modulating the transmitter's timing. This is the direct rail-noise-to-jitter pathway.</li>
+      <li><b>DDJ (data-dependent jitter)</b> — caused by ISI: the edge position depends on the preceding bit pattern because the channel hasn't fully settled.</li>
+      <li><b>DCD (duty-cycle distortion)</b> — rising and falling edges are offset asymmetrically, usually from an unbalanced driver or clock duty cycle error.</li>
+      <li><b>BUJ (bounded uncorrelated jitter)</b> — bounded but not correlated to your own data, typically induced by crosstalk from a neighboring, unrelated aggressor.</li>
+      <li><b>SRJ (sub-rate jitter)</b> — periodic jitter at a sub-multiple of the bit rate, e.g. from a divided clock domain.</li>
+    </ul>
+
+    <div class="box rule"><span class="box-title">📏 Rail noise → jitter: the PI↔SI bridge</span>
+      A transmitter's internal clock and drivers are built from transistors biased by the power rail. When that rail wiggles, the switching thresholds and propagation delays wiggle with it, directly modulating output edge timing. Typical sensitivities run <b>10–100 ps of jitter per mV of rail noise</b> for ordinary I/O; the most precision-sensitive clocking circuits (PLLs, high-performance SerDes clock paths) can be as sensitive as <b>1 ps/mV</b>. This single conversion factor is why PI work is not "somebody else's problem" for an SI/SerDes team — a rail that looks "fine" on a power rail spec sheet can still be the dominant jitter source closing a multi-Gbps eye.</div>
+
+    <h2>The bathtub curve and BER</h2>
+    <p>Instead of looking at one eye snapshot, sweep the receiver's sampling phase across the whole unit interval and plot the <b>bit error rate (BER)</b> at each phase. The result is the <b>bathtub curve</b>: BER is astronomically high near the edges (where the two possible bit values overlap most), dips to a flat floor in the middle (set by the bounded DJ), then rises again on the far side — shaped, unsurprisingly, like a bathtub.</p>
+    <p>Where the curve crosses your target BER (e.g. $10^{-12}$ for a legacy NRZ link) on both sides defines the actual, usable <b>eye opening at that BER</b> — which is almost always narrower than what a naive eye diagram at a modest number of captured bits would suggest, because rare RJ excursions only show up if you either capture an enormous number of samples or extrapolate.</p>
+    <p>That extrapolation is exactly what the <b>dual-Dirac model</b> does. It approximates DJ as two impulses (Diracs) spaced $DJ_{pp}$ apart, each smeared by a Gaussian of width $RJ_{rms}$, and gives a closed form for the total jitter budget needed to hit a target BER:</p>
+    <p>$$TJ(BER) = DJ_{pp} + 2\,Q(BER)\cdot RJ_{rms}$$</p>
+    <p>where $Q(BER)$ is the number of standard deviations of a Gaussian tail needed to reach that probability (from the inverse complementary error function). A commonly quoted value is $Q(10^{-12}) \approx 7.03$. Modern high-speed links increasingly rely on forward error correction (FEC): legacy NRZ links typically target a raw BER around $10^{-12}$; 224G-class PAM4 links often run a <b>pre-FEC</b> BER as loose as $10^{-4}$–$10^{-6}$, with the FEC decoder cleaning that up to an effective <b>post-FEC</b> BER of $10^{-12}$–$10^{-15}$ as seen by the application.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      Two links share the same total peak-to-peak jitter budget, $J_{pp}=430$ ps, but split it differently between DJ and RJ:<br>
+      <b>Link A</b> (DJ-heavy): $DJ_{pp}=350$ ps, $RJ_{rms}=11.4$ ps.<br>
+      <b>Link B</b> (RJ-heavy): $DJ_{pp}=200$ ps, $RJ_{rms}=16.4$ ps.<br>
+      At a target BER of $10^{-12}$ ($Q\approx7.03$), Link A needs $TJ = 350 + 2(7.03)(11.4) \approx 510$ ps of budget while Link B needs $TJ = 200 + 2(7.03)(16.4) \approx 431$ ps — but because the two links were built to the <i>same</i> nominal $J_{pp}$ at a looser criterion, the RJ-heavy link's Gaussian tails keep eating margin faster as the BER target tightens. Concretely, published examples of this effect show the RJ-heavier split closing the eye to roughly 26% open at $10^{-12}$ versus roughly 37% open for the DJ-heavier split at the same nominal jitter — <b>more RJ is worse at low BER</b>, because Gaussian tails never stop growing while bounded DJ does not.</div>
+
+    <div class="box warn"><span class="box-title">⚠ Misconception</span>
+      "I looked at the eye at $10^{-6}$ and it's wide open, so I'm fine at $10^{-15}$." <b>False.</b> The Gaussian RJ tails keep pushing the required margin wider as you push the target BER down — the bathtub keeps opening its jaws. You cannot linearly extrapolate a qualitative "looks open" impression; you must run the dual-Dirac (or full statistical/measured) extrapolation to the actual target BER before declaring margin.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Eye-diagram builder <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>This demo synthesizes a pseudo-random NRZ bitstream, passes it through a simple lossy-channel model (a one-tap post-cursor ISI controlled by the loss slider), then adds random jitter (Gaussian, RJ σ), periodic jitter (sinusoidal DJ), and — the PI hook — rail-noise-induced jitter computed as (rail noise in mV) × (sensitivity in ps/mV). Roughly 200 unit intervals are overlaid to trace the eye. Watch the eye close from each mechanism independently, and notice the rail-noise path closes the eye exactly like any other jitter source — because physically, it is one.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Bathtub / BER curve <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Using the current DJ (peak-to-peak) and RJ (σ) settings, this plots BER vs. sampling position across the unit interval on a log-y axis (down to $10^{-15}$), using the dual-Dirac-style bathtub shape. Dashed horizontal lines mark $10^{-12}$ and $10^{-6}$ so you can directly compare eye opening at different target error rates — and see how much narrower the eye gets as the target tightens.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------------- shared helpers ---------------- */
+  function erfc(x) {
+    // Abramowitz & Stegun 7.1.26 rational approximation, accurate to ~1.2e-7
+    const sign = x < 0 ? -1 : 1;
+    const ax = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * ax);
+    const y = 1 - (((((1.061405429*t - 1.453152027)*t) + 1.421413741)*t - 0.284496736)*t + 0.254829592) * t * Math.exp(-ax*ax);
+    return sign > 0 ? 1 - y : 1 + y; // erfc(x) = 1 - erf(x); erf is odd
+  }
+  // gaussian RNG (Box-Muller) with a simple seedable LCG for repeatable-looking traces
+  let seed = 12345;
+  function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  function gauss() { const u1 = Math.max(rnd(), 1e-9), u2 = rnd(); return Math.sqrt(-2*Math.log(u1)) * Math.cos(2*Math.PI*u2); }
+
+  /* ---------------- Demo 1: eye diagram builder ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const loss  = makeCtrl(ctrls, {label:"Channel loss / ISI (post-cursor)", min:0, max:0.5, step:0.01, value:0.15, unit:""});
+    const rjSig = makeCtrl(ctrls, {label:"Random jitter RJ σ", min:0, max:15, step:0.5, value:3, unit:"ps"});
+    const pjAmp = makeCtrl(ctrls, {label:"Periodic jitter (PJ) amplitude", min:0, max:20, step:0.5, value:4, unit:"ps"});
+    const railMv= makeCtrl(ctrls, {label:"Rail noise amplitude", min:0, max:20, step:0.5, value:5, unit:"mV"});
+    const sens  = makeCtrl(ctrls, {label:"Jitter sensitivity", min:1, max:100, step:1, value:20, unit:"ps/mV"});
+
+    const UI = 100; // ps, unit interval
+    const nBitsPrbs = 63; // short PRBS-like pattern (not a true LFSR but pseudo-random enough for ISI demo)
+    // simple fixed pseudo-random bit pattern (deterministic across redraws)
+    const bits = [];
+    (function genBits() { let s = 1; for (let i=0;i<nBitsPrbs;i++){ s = (s*137+29) % 251; bits.push(s % 2); } })();
+
+    function draw() {
+      const L = loss.get(), rj = rjSig.get(), pj = pjAmp.get(), rmv = railMv.get(), sn = sens.get();
+      const railJitterPs = rmv * sn; // ps of periodic-like jitter contributed by rail noise path
+      const p = new Plot(canvas, {xmin:0, xmax:UI, ymin:-1.3, ymax:1.3, xlabel:"time within UI (ps)", ylabel:"amplitude (norm.)"});
+      p.clear(); p.grid();
+
+      const nTraces = 200;
+      let minEyeAtCenter = Infinity, maxEyeAtCenterNeg = -Infinity;
+      // track high-level and low-level samples near center to estimate eye height
+      const centerHi = [], centerLo = [];
+      // track zero-crossing times near left/right edges to estimate eye width
+      const crossLeft = [], crossRight = [];
+
+      for (let k = 0; k < nTraces; k++) {
+        const bitIdx = k % (nBitsPrbs - 1);
+        const cur = bits[bitIdx] ? 1 : -1;
+        const prev = bits[(bitIdx - 1 + (nBitsPrbs-1)) % (nBitsPrbs-1)] ? 1 : -1;
+        // ISI: current UI's level pulled toward previous bit's level by 'L'
+        const level = cur * (1 - L) + prev * L;
+        // total edge jitter for this UI: RJ (gaussian) + PJ (periodic) + rail-induced (periodic-like at a different rate)
+        const tJit = rj * gauss() + pj * Math.sin(2*Math.PI*(k/7)) + railJitterPs * Math.sin(2*Math.PI*(k/11) + 1.3);
+        const xs = [], ys = [];
+        const riseFrac = 0.15; // rise/fall time as fraction of UI
+        for (let i = 0; i <= 60; i++) {
+          const t = UI * i / 60;
+          const tt = t - tJit * 0.3; // scale jitter effect into the eye window (visual proxy for edge shift)
+          // raised-cosine-ish transition from prev-influenced start to level, centered near t=UI/2 with jitter shifting the edge
+          const edge = UI * riseFrac;
+          let y;
+          if (tt < UI/2 - edge) y = prev * (1 - L) + prev * L; // still settling from previous symbol
+          else if (tt > UI/2 + edge) y = level;
+          else { const f = (tt - (UI/2 - edge)) / (2*edge); y = (prev*(1-L)+prev*L) + f * (level - (prev*(1-L)+prev*L)); }
+          xs.push(t); ys.push(y);
+        }
+        p.trace(xs, ys, `rgba(79,195,247,${0.25})`, 1);
+        // sample near center (t = UI/2) for eye height stats
+        const midY = ys[30];
+        if (level > 0) centerHi.push(midY); else centerLo.push(midY);
+      }
+      p.hline(0, "#555", [4,4]);
+      p.vline(UI/2, "#66bb6a", [3,3]);
+
+      const hiMin = centerHi.length ? Math.min(...centerHi) : 1;
+      const loMax = centerLo.length ? Math.max(...centerLo) : -1;
+      const eyeHeightNorm = Math.max(0, hiMin - loMax);
+      const eyeHeightPct = Math.max(0, Math.min(100, eyeHeightNorm/2*100));
+      // crude eye width estimate: shrink UI window by total jitter spread (2x rss of rj, pj, rail) as a fraction
+      const totalJitterSpreadPs = 2*rj + pj + railJitterPs; // rough peak-to-peak proxy
+      const eyeWidthPs = Math.max(0, UI - totalJitterSpreadPs);
+
+      out.innerHTML = `Rail-induced jitter contribution ≈ <b>${eng(railJitterPs*1e-12,"s",3)}</b> (${railJitterPs.toFixed(1)} ps) &nbsp;|&nbsp; Eye height ≈ <b>${eyeHeightPct.toFixed(0)}%</b> &nbsp;|&nbsp; Eye width ≈ <b>${eyeWidthPs.toFixed(0)} ps</b>`;
+    }
+    loss.onInput(draw); rjSig.onInput(draw); pjAmp.onInput(draw); railMv.onInput(draw); sens.onInput(draw); draw();
+  })();
+
+  /* ---------------- Demo 2: bathtub / BER curve ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const djpp = makeCtrl(ctrls, {label:"DJ (peak-to-peak)", min:0, max:300, step:5, value:100, unit:"ps"});
+    const rjrms= makeCtrl(ctrls, {label:"RJ σ (rms)", min:1, max:20, step:0.5, value:5, unit:"ps"});
+
+    const UI = 100; // ps
+
+    function ber(t, W, sigma) {
+      // dual-Dirac-style bathtub: BER(t) = 1/2 [erfc((W/2 - t)/(sqrt2 sigma)) + erfc((W/2 + t)/(sqrt2 sigma))]
+      // t measured from eye center, W = DJ-bounded half-eye-ish width term (using djpp as the bounded separation)
+      const term1 = erfc((W/2 - t)/(Math.sqrt(2)*sigma));
+      const term2 = erfc((W/2 + t)/(Math.sqrt(2)*sigma));
+      return 0.5*(term1 + term2);
+    }
+
+    function openingAtBER(targetBer, W, sigma) {
+      // find t (from 0 to UI/2) where ber crosses targetBer, scanning
+      for (let t = 0; t <= UI/2; t += 0.05) {
+        if (ber(t, W, sigma) <= targetBer) return t;
+      }
+      return 0;
+    }
+
+    function draw() {
+      const W = djpp.get(), sig = rjrms.get();
+      const p = new Plot(canvas, {xmin:-UI/2, xmax:UI/2, ymin:1e-15, ymax:0.5, ylog:true, xlabel:"sampling position from center (ps)", ylabel:"BER"});
+      p.clear(); p.grid();
+      const xs = [], ys = [];
+      const N = 400;
+      for (let i = 0; i <= N; i++) {
+        const t = -UI/2 + UI * i / N;
+        xs.push(t);
+        const b = ber(t, W, sig);
+        ys.push(Math.max(b, 1e-16));
+      }
+      p.trace(xs, ys, "#4fc3f7", 2.5);
+      p.hline(1e-12, "#ff8a65", [5,4]);
+      p.hline(1e-6, "#66bb6a", [5,4]);
+      p.label(-UI/2+2, 2e-12, "1e-12", "#ff8a65");
+      p.label(-UI/2+2, 2e-6, "1e-6", "#66bb6a");
+
+      const t12 = openingAtBER(1e-12, W, sig);
+      const t6  = openingAtBER(1e-6, W, sig);
+      const opening12 = 2*t12, opening6 = 2*t6;
+      out.innerHTML = `Eye opening at BER 1e-6 ≈ <b>${opening6.toFixed(0)} ps</b> &nbsp;|&nbsp; at BER 1e-12 ≈ <b>${opening12.toFixed(0)} ps</b> &nbsp;(RJ tails eat ${(opening6-opening12).toFixed(0)} ps of extra margin as the target tightens)`;
+    }
+    djpp.onInput(draw); rjrms.onInput(draw); draw();
+  })();
+
+  /* ---------------- quiz ---------------- */
+  renderQuiz("quiz1", [
+    {q:"Eye height on an eye diagram primarily measures:",
+     opts:["Timing margin", "Voltage margin", "Bit rate", "Insertion loss"], a:1,
+     why:"Eye height is the vertical (voltage) opening at the sampling instant — the voltage margin."},
+    {q:"Random jitter (RJ) is best described as:",
+     opts:["Bounded and periodic", "Gaussian and unbounded", "Always caused by ISI", "Zero at low BER"], a:1,
+     why:"RJ is modeled as Gaussian noise with tails that extend, in principle, forever — it is statistically unbounded, unlike DJ."},
+    {q:"Power-rail noise most directly shows up in a transmitted eye as:",
+     opts:["Increased insertion loss", "Periodic jitter (PJ)", "Reduced differential impedance", "Higher return loss"], a:1,
+     why:"Rail ripple modulates driver/clock timing periodically, appearing as periodic jitter (PJ) — the classic PI→SI bridge."},
+    {q:"With a jitter sensitivity of 20 ps/mV, how much jitter does 5 mV of rail noise cause?",
+     num:100, tol:10, unit:"ps",
+     why:"Jitter = sensitivity × rail noise = 20 ps/mV × 5 mV = 100 ps."},
+    {q:"For DJ = 100 ps and RJ σ = 5 ps, what is the total jitter TJ at BER 1e-12 (Q≈7.03)?",
+     num:170, tol:10, unit:"ps",
+     why:"$TJ = DJ + 2Q\\,RJ_{rms} = 100 + 2(7.03)(5) \\approx 170$ ps."},
+    {q:"Pre-FEC BER targets for 224G-class PAM4 links are typically around:",
+     opts:["1e-4 to 1e-6, relying on FEC to reach 1e-12–1e-15", "1e-12 directly, no FEC needed", "1e-20, far stricter than legacy NRZ", "Exactly 0.5 (random guessing)"], a:0,
+     why:"Modern PAM4 SerDes intentionally run a looser raw (pre-FEC) BER, since the FEC decoder cleans it up to an effective 1e-12–1e-15."},
+    {q:"Crosstalk from an unrelated neighboring aggressor contributes which jitter type?",
+     opts:["Duty-cycle distortion (DCD)", "Data-dependent jitter (DDJ)", "Bounded uncorrelated jitter (BUJ)", "Random jitter (RJ)"], a:2,
+     why:"Crosstalk-induced jitter is bounded (not Gaussian-unbounded) but uncorrelated to your own data pattern — that's BUJ by definition."}
+  ], "Eye diagrams, jitter & BER — check yourself");
+});
+</script>
+</body>
+</html>

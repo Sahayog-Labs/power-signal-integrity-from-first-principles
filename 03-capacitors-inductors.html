@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capacitors & Inductors: Energy Storage & Impedance — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="03-capacitors-inductors.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part I · Foundations</span>
+    <h1>3. Capacitors &amp; Inductors: Energy Storage &amp; Impedance</h1>
+    <p class="subtitle">By the end of this page you can derive $Z_C$ and $Z_L$ from first principles, explain the DC/high-frequency crossover, and see — with real numbers — why a "perfect" decoupling cap stops looking like a capacitor above 100 MHz.</p>
+
+    <h2>The capacitor</h2>
+    <p>A capacitor stores charge on two conductive plates separated by an insulator (dielectric). Its defining relationship is:</p>
+    <p>$$Q = CV$$</p>
+    <p>where $C$ (farads) is capacitance — how much charge accumulates per volt applied. Differentiate with respect to time (capacitance is constant for an ideal cap) to get the current-voltage relationship:</p>
+    <p>$$i = C\frac{dv}{dt}$$</p>
+    <p>A capacitor stores its energy in the electric field between the plates:</p>
+    <p>$$E = \tfrac{1}{2}CV^2$$</p>
+    <p>For a simple parallel-plate geometry, capacitance depends only on geometry and the dielectric:</p>
+    <p>$$C = \frac{\varepsilon_0\varepsilon_r A}{d}$$</p>
+    <p>with plate area $A$, separation $d$, vacuum permittivity $\varepsilon_0$, and the dielectric's relative permittivity $\varepsilon_r$ (a.k.a. $D_k$ — the same $D_k$ you'll see governing PCB trace impedance on page 6). Bigger plates or a thinner, higher-$\varepsilon_r$ dielectric both mean more capacitance.</p>
+    <p>What does a capacitor "look like" to a circuit? Because $i=C\,dv/dt$, a truly constant (DC) voltage produces zero current — a capacitor is an <strong>open circuit at DC</strong>. But a very fast-changing voltage produces a huge current for even a small $C$ — at high frequency a capacitor behaves like a <strong>short circuit</strong>.</p>
+    <p>To make this quantitative, switch to phasors (page 2). Let $v(t)=\Re\{\tilde V e^{j\omega t}\}$. Then $dv/dt \mapsto j\omega \tilde V$, so:</p>
+    <p>$$\tilde I = j\omega C\,\tilde V \quad\Longrightarrow\quad Z_C = \frac{\tilde V}{\tilde I} = \frac{1}{j\omega C} = -\frac{j}{\omega C}$$</p>
+    <p>The impedance is purely imaginary and negative — meaning current <em>leads</em> voltage by $90°$ (equivalently, voltage lags current). And $|Z_C|=1/(\omega C)$ falls as frequency rises: exactly the "open at DC, short at high f" behavior we predicted physically.</p>
+
+    <p>A real capacitor is never quite this idealized picture. Every physical capacitor has some series resistance in its plates, leads, and terminations (called ESR, equivalent series resistance) and some series inductance from the current loop formed by its leads and internal geometry (called ESL, equivalent series inductance). At the frequencies used in this course's worked examples those parasitics are small enough to ignore for now — but they are absolutely not ignorable in real PDN design, and page 16 builds the full series-RLC model of a real decoupling capacitor from exactly these three elements.</p>
+
+    <h2>The inductor</h2>
+    <p>An inductor is (fundamentally) a loop or coil of wire; changing current through it changes the magnetic flux threading the loop, which by Faraday's law induces a voltage that opposes the change:</p>
+    <p>$$v = L\frac{di}{dt}$$</p>
+    <p>Energy is stored in the magnetic (H) field:</p>
+    <p>$$E = \tfrac{1}{2}LI^2$$</p>
+    <p>At DC, current isn't changing, so $v=0$ — an inductor is a <strong>short circuit at DC</strong>. At high frequency, even a tiny $di/dt$ swing produces a large opposing voltage — an inductor looks like an <strong>open circuit at high frequency</strong>. This is the exact mirror image of the capacitor.</p>
+    <p>Converting to phasors the same way: $v(t)=\Re\{\tilde V e^{j\omega t}\}$, $i(t)=\Re\{\tilde I e^{j\omega t}\}$, and $di/dt \mapsto j\omega\tilde I$, so:</p>
+    <p>$$\tilde V = j\omega L\,\tilde I \quad\Longrightarrow\quad Z_L = j\omega L$$</p>
+    <p>Purely imaginary and positive: voltage <em>leads</em> current by $90°$. And $|Z_L|=\omega L$ <em>rises</em> with frequency.</p>
+    <p>Physically: <strong>any</strong> current loop has some inductance — it doesn't need to be a coiled component. Long, thin loops have more inductance than short, fat ones. This is not a footnote; it's the seed of an idea we will use constantly: a generic signal return-path loop carries roughly <strong>10 nH per inch</strong>, and that "parasitic" loop inductance turns out to dominate high-frequency PDN behavior (Part IV).</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — the crossover picture</span>
+      $|Z_C| = 1/(\omega C)$ falls with frequency; $|Z_L| = \omega L$ rises with frequency. A capacitor is your low-impedance friend at high frequency — this is <em>the</em> reason decoupling capacitors work at all: they present a low-impedance shunt path for high-frequency noise on a power rail. But real capacitors are never pure C; their own parasitic loop inductance (ESL) eventually takes over and the impedance starts rising again. That crossover — and its consequences for decoupling-cap selection — is the whole subject of page 16.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — when parasitic L beats "ideal" C</span>
+      At 100 MHz, an ideal 100 nF capacitor has:
+      $$|Z_C| = \frac{1}{2\pi\times10^8\times10^{-7}} = 15.9\ \text{m}\Omega$$
+      But even a modest 1 nH of mounting/loop inductance in series with it has:
+      $$|Z_L| = 2\pi\times10^8\times10^{-9} = 0.63\ \Omega$$
+      The "parasitic" 1 nH already presents 40× more impedance than the "ideal" 100 nF capacitor at just 100 MHz! This is why real decoupling design is dominated by minimizing loop inductance, not chasing more capacitance — full treatment on page 16.</div>
+
+    <p>What determines an inductor's value physically? Roughly speaking, inductance grows with the *area* enclosed by the current loop and with the *number of times* the loop is traversed (turns), and shrinks as the loop is made more compact or as a second, nearby conductor carrying the opposite (return) current is brought close enough to partially cancel the enclosed flux. This is exactly why a signal trace routed tightly over a solid reference plane has much lower loop inductance than one routed far from any return conductor, and why the "generic ≈10 nH/in" rule of thumb for a loosely-coupled return path can be pushed dramatically lower — down to a fraction of a nH per inch — with a tightly coupled plane directly underneath. Keep this geometric intuition; it's the physical basis for essentially all of the loop-inductance reduction techniques used in PDN design (Part IV) and for controlling crosstalk (page 9).</p>
+
+    <h2>Series and parallel combinations</h2>
+    <p>Before combining components, it's worth restating the two impedances side by side, because their symmetry is the whole story of this page: $Z_C = 1/(j\omega C) = -j/(\omega C)$ falls with frequency and carries a $-90°$ angle (voltage lags current), while $Z_L=j\omega L$ rises with frequency and carries a $+90°$ angle (voltage leads current). Both are purely reactive — no real part, meaning an ideal L or C dissipates zero average power; all the energy delivered to it during one quarter-cycle is returned during the next. This is a sharp contrast with a resistor, whose impedance $Z_R=R$ is purely real and dissipates power continuously. Whenever you see a phase angle of exactly $\pm90°$ in an impedance, you're looking at pure energy storage; whenever you see $0°$, you're looking at pure dissipation — and real components sit somewhere in between.</p>
+    <p>Capacitors combine like conductances: in <strong>parallel</strong>, capacitance simply adds, $C_{tot}=\sum C_i$ (more plate area, more total charge storage per volt); in <strong>series</strong>, they add reciprocally, $1/C_{tot}=\sum 1/C_i$ (effectively a thicker gap). Inductors are the mirror image: they add directly in <strong>series</strong>, $L_{tot}=\sum L_i$, and reciprocally in <strong>parallel</strong>.</p>
+    <p>One extra fact that matters enormously for PDN design: putting decoupling capacitors in parallel doesn't just add capacitance — it also gives the current <em>multiple physical mounting/via paths</em> to reach the rail, which lowers the effective loop inductance (more parallel L paths ⇒ lower combined L). More caps in parallel = more C <em>and</em> less ESL. We'll rely on this repeatedly starting on page 16.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — "a decoupling cap is just a charge tank"</span>
+      It's tempting to think of a decoupling capacitor as a little reservoir of stored charge that tops up the rail when the chip demands current. That's not the operative mechanism at the frequencies that matter. What actually matters is the cap's frequency-dependent <strong>impedance</strong> as presented to the rail: capacitive (falling) at low frequency, resistive (flat, set by ESR) right at its self-resonance, and inductive (rising, set by ESL) above resonance. Selecting and placing decoupling caps is an exercise in impedance-vs-frequency engineering, not simply "more coulombs is better." The full model — R (ESR), L (ESL), C in series, self-resonant frequency (SRF) — is built on page 16.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Reactance vs frequency (log-log) <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Sweep $C$ and $L$ and watch the two curves cross. That crossing frequency is $f = 1/(2\pi\sqrt{LC})$ — a preview of the RLC resonance we formalize on page 4, and exactly the mechanism that limits a decoupling cap's useful frequency range on page 16.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">RC charge/energy transient <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>A capacitor resists sudden voltage changes; the time constant $\tau=RC$ sets how fast it can charge or discharge — the seed of "how fast can a cap actually respond and source current," a question we return to constantly in PDN work.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------- Demo 1: reactance vs frequency, log-log ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    // log-swept sliders carry an exponent
+    const cExp = makeCtrl(ctrls, {label:"Capacitance C", min:-12, max:-3, step:0.05, value:-7, unit:"",
+                  fmt: v => eng(Math.pow(10, v), "F")});
+    const lExp = makeCtrl(ctrls, {label:"Inductance L", min:-10, max:-6, step:0.05, value:-9, unit:"",
+                  fmt: v => eng(Math.pow(10, v), "H")});
+    const fExp = makeCtrl(ctrls, {label:"Cursor frequency", min:3, max:10, step:0.02, value:8, unit:"",
+                  fmt: v => eng(Math.pow(10, v), "Hz")});
+
+    function draw() {
+      const C = Math.pow(10, cExp.get());
+      const L = Math.pow(10, lExp.get());
+      const fCursor = Math.pow(10, fExp.get());
+
+      const p = new Plot(canvas, {xmin:1e3, xmax:1e10, ymin:1e-3, ymax:1e6, xlog:true, ylog:true,
+        xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      const xs = [];
+      for (let e = 3; e <= 10; e += 0.02) xs.push(Math.pow(10, e));
+      const zC = xs.map(f => 1/(2*Math.PI*f*C));
+      const zL = xs.map(f => 2*Math.PI*f*L);
+      p.trace(xs, zC, "#4fc3f7", 2);
+      p.trace(xs, zL, "#f2b84f", 2);
+
+      const fSRF = 1/(2*Math.PI*Math.sqrt(L*C));
+      if (fSRF >= 1e3 && fSRF <= 1e10) {
+        p.vline(fSRF, "#66d19e", [5,4]);
+        p.label(fSRF, 3e5, "SRF preview", "#66d19e");
+      }
+
+      const zCatCursor = 1/(2*Math.PI*fCursor*C);
+      const zLatCursor = 2*Math.PI*fCursor*L;
+      out.innerHTML = `f<sub>cross</sub> (SRF preview) = <b>${eng(fSRF,"Hz")}</b> &nbsp; at cursor f=${eng(fCursor,"Hz")}: |Z<sub>C</sub>| = <b>${eng(zCatCursor,"Ω")}</b>, |Z<sub>L</sub>| = <b>${eng(zLatCursor,"Ω")}</b>`;
+    }
+    cExp.onInput(draw); lExp.onInput(draw); fExp.onInput(draw); draw();
+  })();
+
+  /* ---------- Demo 2: RC transient ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const rr  = makeCtrl(ctrls, {label:"R", min:1, max:1000, step:1, value:100, unit:"Ω"});
+    const cExp = makeCtrl(ctrls, {label:"C", min:-9, max:-4, step:0.05, value:-6, unit:"",
+                  fmt: v => eng(Math.pow(10, v), "F")});
+    const v0  = makeCtrl(ctrls, {label:"Step voltage V₀", min:1, max:5, step:0.1, value:3.3, unit:"V"});
+
+    function draw() {
+      const R = rr.get(), C = Math.pow(10, cExp.get()), V0 = v0.get();
+      const tau = R * C;
+      const tmax = 5 * tau;
+
+      const p = new Plot(canvas, {xmin:0, xmax:tmax, ymin:0, ymax:Math.max(V0, V0/R)*1.15,
+        xlabel:"time (s)", ylabel:"v_C (V) / i (A, scaled)"});
+      p.clear(); p.grid();
+
+      const xs = [], vC = [], iC = [];
+      const N = 300;
+      for (let k = 0; k <= N; k++) {
+        const t = tmax * k / N;
+        xs.push(t);
+        vC.push(V0 * (1 - Math.exp(-t/tau)));
+        iC.push((V0/R) * Math.exp(-t/tau));
+      }
+      p.trace(xs, vC, "#4fc3f7", 2);
+      p.trace(xs, iC, "#f2b84f", 2);
+      p.vline(tau, "#66d19e", [5,4]);
+      p.label(tau, V0*0.9, "τ=RC", "#66d19e");
+
+      out.innerHTML = `τ = RC = <b>${eng(tau,"s")}</b> &nbsp; v<sub>C</sub>(τ) = <b>${(V0*(1-Math.exp(-1))).toFixed(2)} V</b> (63% of V₀) &nbsp; i(0) = <b>${eng(V0/R,"A")}</b>`;
+    }
+    rr.onInput(draw); cExp.onInput(draw); v0.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"At DC, an ideal capacitor behaves like:",
+     opts:["A short circuit", "An open circuit", "A pure resistor", "It depends on voltage"], a:1,
+     why:"$i=C\\,dv/dt$; at DC nothing is changing so $i=0$ — no current flows, which is exactly an open circuit."},
+    {q:"At DC, an ideal inductor behaves like:",
+     opts:["A short circuit", "An open circuit", "A pure resistor", "It depends on current"], a:0,
+     why:"$v=L\\,di/dt$; at DC current isn't changing so $v=0$ — zero voltage drop for any current is exactly a short circuit."},
+    {q:"What is $|Z_C|$ of a 1 µF capacitor at 1 kHz (Ω)?",
+     num:159, tol:8, unit:"Ω",
+     why:"$|Z_C| = \\dfrac{1}{2\\pi fC} = \\dfrac{1}{2\\pi\\times10^3\\times10^{-6}} \\approx 159\\ \\Omega$."},
+    {q:"What is $|Z_L|$ of a 5 nH inductor at 1 GHz (Ω)?",
+     num:31.4, tol:2, unit:"Ω",
+     why:"$|Z_L| = 2\\pi fL = 2\\pi\\times10^9\\times5\\times10^{-9} \\approx 31.4\\ \\Omega$."},
+    {q:"The energy stored in a capacitor's electric field is:",
+     opts:["$CV$", "$\\tfrac{1}{2}CV^2$", "$\\tfrac{1}{2}LI^2$", "$QV$"], a:1,
+     why:"$E=\\tfrac12CV^2$, derived by integrating $P=vi=vC\\,dv/dt$ over the charging process."},
+    {q:"Two 10 nF capacitors in parallel give a total capacitance of (nF):",
+     num:20, tol:1, unit:"nF",
+     why:"Capacitors in parallel add directly: $C_{tot}=C_1+C_2=10+10=20\\ \\text{nF}$ — more plate area, more total charge per volt."}
+  ], "Capacitors & Inductors — quick check");
+});
+</script>
+</body>
+</html>

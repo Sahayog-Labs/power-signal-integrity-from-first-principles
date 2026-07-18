@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Differential Signaling & S-Parameters — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="10-differential-sparameters.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part II · The Interconnect</span>
+    <h1>10. Differential Signaling &amp; S-Parameters</h1>
+    <p class="subtitle">Learn why every high-speed link runs on two wires instead of one, and how engineers describe a channel's behavior with S-parameters — the language of every VNA plot and every channel spec you will ever read.</p>
+
+    <h2>Why send a signal on two wires?</h2>
+    <p>Every signal you've studied so far — a step on a transmission line, a sine wave ringing through an RLC tank — has been <b>single-ended</b>: one signal conductor, referenced to a shared ground. Single-ended signaling has a fundamental weakness. Any noise that couples onto the return path or the environment — a nearby switching regulator, a fluorescent light, crosstalk from an adjacent trace — adds directly onto your signal. The receiver has no way to tell "real signal" from "noise that snuck in on the way."</p>
+    <p><b>Differential signaling</b> fixes this by sending the same information twice, as a complementary pair. One line (call it P, for positive) carries the signal; the other (N, for negative) carries its exact inverse, 180° out of phase. The receiver doesn't look at either line alone — it looks at the <i>difference</i>, $V_{diff} = V_P - V_N$.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      If P and N run side by side (tightly coupled), any noise from the environment — a ground bounce, an EMI aggressor, a rail glitch — induces nearly the <i>same</i> voltage on both lines. That's <b>common-mode</b> noise: $V_{cm} = \tfrac12(V_P+V_N)$. When the receiver subtracts $V_P - V_N$, common-mode noise cancels almost perfectly, while the intended differential signal (which is equal and opposite on P/N) doubles. This is <b>common-mode rejection</b>, and it's the whole reason differential pairs exist.</div>
+
+    <p>The benefits compound: because the wanted signal is $V_P-V_N$, the receiver effectively sees twice the swing of either single line for the same transmitted amplitude — better noise margin for free. And because P and N carry equal-and-opposite currents, their magnetic fields largely cancel in the far field, so a well-matched differential pair radiates (and picks up) far less EMI than a single-ended line with the same swing.</p>
+
+    <p>None of this is free, though. The cancellation only works if P and N are true mirror images of each other in time. If one line is a little longer, a little more lossy, or routed near a different aggressor than its partner, the two waveforms stop being perfect inverses — and some of what should have been pure differential signal leaks into the common-mode, and vice versa. We'll quantify that leakage as <b>mode conversion</b> below. The rule of thumb for modern serial links (PCIe, USB, 100G+ Ethernet, DDR/HBM strobes) is to hold <b>intra-pair skew below roughly 1–5 ps</b> at multi-Gbps rates — a few thousandths of an inch of trace-length mismatch matters.</p>
+
+    <h2>Odd and even modes, and the two impedances that matter</h2>
+    <p>A coupled pair of transmission lines actually supports two independent propagation modes, and every real differential signal is some combination of them:</p>
+    <ul>
+      <li><b>Odd (differential) mode:</b> P and N carry equal, opposite-polarity signals ($V_P=-V_N$). This is the "useful" mode carrying your data.</li>
+      <li><b>Even (common) mode:</b> P and N carry equal, same-polarity signals ($V_P=V_N$). This is the "noise" mode — ideally zero, but where common-mode noise and mode-conversion junk live.</li>
+    </ul>
+    <p>Each mode sees its own characteristic impedance. The impedance a single line presents while driven in the odd mode is $Z_{odd}$; the pair's true <b>differential impedance</b> — what a differential source/load actually sees across the pair — is approximately twice that:</p>
+    <p>$$Z_{diff} \approx 2\,Z_{odd}$$</p>
+    <p>Coupling between the two lines lowers $Z_{odd}$ below the isolated single-ended impedance $Z_0$ (the near line "borrows" some return current from its neighbor instead of the plane), so tightly-coupled pairs need slightly narrower/closer traces to hit a target differential impedance than two independent 50 Ω lines would suggest. In industry practice you'll see:</p>
+    <ul>
+      <li><b>100 Ω differential</b> — PCIe, USB, most Ethernet SerDes lanes.</li>
+      <li><b>85–90 Ω differential</b> — some DDR/HBM strobe and command pairs, chosen to fit tight package/board routing constraints.</li>
+      <li><b>50 Ω single-ended</b> — the baseline building block each leg is designed around before pairing.</li>
+    </ul>
+
+    <div class="box rule"><span class="box-title">📏 Why 50 Ω? (the classic interview question)</span>
+      50 Ω isn't magic — it's a historical compromise baked into nearly all RF and digital infrastructure. In coaxial cable, the impedance that <b>maximizes power-handling</b> (breakdown voltage before arcing, for a given cable diameter) works out to about <b>30 Ω</b>. The impedance that <b>minimizes attenuation</b> (loss per unit length) works out to about <b>77 Ω</b>. Neither extreme is good for everything — 30 Ω cables are lossy, 77 Ω cables can't carry much power. <b>50 Ω</b> sits between the two, trading a little of each optimum for a design that's "good enough" at both — and once test equipment, connectors, and standards converged on it, 50 Ω became the universal single-ended reference impedance in high-speed digital and RF design.</div>
+
+    <h2>S-parameters: describing a channel as a black box</h2>
+    <p>Once you leave the world of ideal lumped R/L/C and step into real board traces, connectors, and packages, you need a way to characterize a channel that (a) works at any frequency, (b) doesn't require you to know the internal geometry, and (c) is directly measurable on a bench. That tool is the <b>scattering parameter</b>, or S-parameter.</p>
+    <p>Think of a 2-port network (e.g., one trace from a driver to a receiver) as a black box with a wave going in at each port ($a_1, a_2$) and a wave coming back out at each port ($b_1, b_2$). S-parameters are just the linear map between them:</p>
+    <p>$$\begin{pmatrix}b_1\\b_2\end{pmatrix} = \begin{pmatrix}S_{11} & S_{12}\\S_{21} & S_{22}\end{pmatrix}\begin{pmatrix}a_1\\a_2\end{pmatrix}$$</p>
+    <p>Each entry has a direct physical meaning at every frequency point:</p>
+    <ul>
+      <li>$S_{11} = b_1/a_1$ (with $a_2=0$): how much of what you send into port 1 bounces straight back out of port 1 — the <b>input reflection</b>, directly related to impedance mismatch.</li>
+      <li>$S_{21} = b_2/a_1$: how much of what you send into port 1 comes out port 2 — the <b>forward transmission</b>, i.e. how much signal actually makes it through the channel.</li>
+      <li>$S_{22}, S_{12}$ are the mirror-image quantities looking from port 2.</li>
+    </ul>
+    <p>Two derived, everyday numbers come straight from these, both in dB (a <b>voltage</b>-ratio quantity, so $20\log_{10}$, not $10\log_{10}$):</p>
+    <p>$$\text{Insertion loss (dB)} = 20\log_{10}|S_{21}| \quad(\text{negative — signal only gets weaker})$$</p>
+    <p>$$\text{Return loss (dB)} = -20\log_{10}|S_{11}| \quad(\text{positive by convention — bigger number = better match})$$</p>
+    <p>A Vector Network Analyzer (VNA) sweeps frequency and measures all four numbers directly — this is exactly how the loss and mismatch curves you saw in Chapter 8 (skin/dielectric loss) and Chapter 7 (reflections) get verified on real hardware. Before you trust an S-parameter file (a "Touchstone" `.snp`) in simulation, engineers sanity-check it for <b>passivity</b> (it can't create energy: $|S_{21}|^2+|S_{11}|^2 \le 1$), <b>causality</b> (no output before an input arrives), and <b>reciprocity</b> ($S_{21}=S_{12}$ for a passive linear channel) — corrupted measurements or bad de-embedding show up as violations of these.</p>
+
+    <h2>Mixed-mode S-parameters: measuring a differential pair as a pair</h2>
+    <p>A differential pair is really a <b>4-port</b> device (2 physical ports × P/N each). Instead of reporting 16 raw single-ended S-parameters, tools mathematically recombine them into <b>mixed-mode</b> S-parameters that speak directly to differential/common-mode behavior:</p>
+    <ul>
+      <li><b>SDD21</b> — differential-in, differential-out transmission = the <i>differential insertion loss</i> your data actually experiences.</li>
+      <li><b>SDD11</b> — differential input return loss = how well the differential impedance is matched.</li>
+      <li><b>SCD21</b> — differential-in, common-out: how much of your data <i>converts</i> to common-mode as it propagates. This is <b>mode conversion</b>, driven by any P/N asymmetry (skew, unequal coupling, bend mismatches).</li>
+      <li><b>SCC21</b> — common-in, common-out transmission: how efficiently common-mode noise itself propagates down the pair (relevant for EMI and for noise coupling back into differential via further conversion).</li>
+    </ul>
+    <div class="box warn"><span class="box-title">⚠ Misconception</span>
+      "Differential pairs don't need a reference plane — the two lines reference each other." <b>Not true.</b> Differential mode does partially reference the neighboring line, but the <i>common</i>-mode current still needs a return path in a plane, exactly like a single-ended trace. A missing or split plane under a differential pair still causes impedance discontinuities and, crucially, still lets common-mode current radiate and couple in ways a solid plane would suppress. Any asymmetry your pair encounters (a via, a plane gap, a connector pin-out) converts differential energy into common-mode — which then depends on that same reference plane to behave.</div>
+
+    <h2>Building a channel: cascading blocks</h2>
+    <p>A real high-speed link is not one uniform trace — it's a cascade: package trace → via → board trace → connector → cable/backplane → connector → board trace → via → package trace. Each segment can be measured or modeled as its own S-parameter block (a `.s4p` Touchstone file for a differential 4-port). To predict end-to-end behavior, these blocks are mathematically cascaded (via T-parameter conversion, since S-parameters don't multiply directly) into one channel response. This composite $SDD_{21}(f)$ and $SDD_{11}(f)$ is exactly the input the eye-diagram and equalization simulators in Chapters 11–12 consume — S-parameters are the bridge between "physical channel" and "will my bits survive."</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      A VNA measures $|S_{11}| = 0.05$ and $|S_{21}| = 0.5$ at 10 GHz on a channel.<br>
+      Return loss $= -20\log_{10}(0.05) = -20\times(-1.301) = 26.0$ dB — a healthy match (higher is better; anything above ~15 dB is usually considered acceptable).<br>
+      Insertion loss $= 20\log_{10}(0.5) = 20\times(-0.301) = -6.0$ dB — the signal amplitude has been cut in half by the time it reaches the far end, consistent with the accumulating skin + dielectric loss from Chapter 8.</div>
+
+    <details class="deepdive"><summary>🔬 Deep dive: from single-ended to mixed-mode, the actual algebra</summary><div>
+      <p>For a 4-port device with single-ended ports ordered (1=P-near, 2=N-near, 3=P-far, 4=N-far), define the differential and common-mode waves at each end as simple sum/difference combinations:</p>
+      <p>$$a_{d1} = \frac{a_1-a_2}{\sqrt2}, \qquad a_{c1} = \frac{a_1+a_2}{\sqrt2}$$</p>
+      <p>and similarly for $b_{d1}, b_{c1}$ and the far-end quantities using ports 3/4. The mixed-mode S-matrix is obtained by applying this same transform, $M$, to both rows and columns of the 4×4 single-ended S-matrix: $S_{mm} = M\,S_{se}\,M^{-1}$ (with $M$ built from $\pm1/\sqrt2$ entries). The diagonal blocks of $S_{mm}$ give SDD (pure differential) and SCC (pure common); the off-diagonal blocks give SDC/SCD (the conversion terms). When P and N are perfectly symmetric, the off-diagonal (conversion) blocks are exactly zero — mode conversion is a direct, quantitative signature of asymmetry, which is why skew and coupling mismatch are treated as first-order sins in differential routing.</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Common-mode rejection &amp; skew-induced mode conversion <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Watch what happens as you dial in skew: with zero skew, the receiver's differencing operation (P−N) cancels the common-mode noise almost perfectly no matter how large you make it. As soon as P and N are offset in time, the subtraction stops lining up sample-for-sample, and a piece of that "cancelled" common-mode noise reappears in the difference signal as a real glitch — mode conversion made visible.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">S<sub>21</sub> / S<sub>11</sub> magnitude viewer <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>This model channel combines a smooth insertion-loss rolloff (conductor loss $\propto\sqrt f$ plus dielectric loss $\propto f$, scaled by length — exactly the model from Chapter 8) with a return-loss ripple from a mild impedance mismatch, whose ripple period is set by the electrical length of the line (the classic "quarter-wave" reflection recombination pattern). Stretch the length or the loss slopes and watch $S_{21}$ roll off faster; increase the mismatch $\Gamma$ and watch the $S_{11}$ ripple deepen — and notice $S_{21}$ picks up small dips at the same frequencies, since energy reflected back at a mismatch is energy that didn't get through.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------------- Demo 1: common-mode rejection + skew ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const diffAmp = makeCtrl(ctrls, {label:"Differential signal amplitude", min:50, max:500, step:10, value:300, unit:"mV"});
+    const cmAmp   = makeCtrl(ctrls, {label:"Common-mode noise amplitude", min:0, max:500, step:10, value:250, unit:"mV"});
+    const skew    = makeCtrl(ctrls, {label:"Intra-pair skew", min:0, max:30, step:0.5, value:0, unit:"ps"});
+
+    const UI = 100; // ps unit interval for the toggling differential pattern
+    const fNoise = 1/37; // noise "frequency" in 1/ps, incommensurate with UI for visual richness
+
+    function pDiff(t) { // ideal differential envelope (square-ish alternating pattern), amplitude in mV
+      return diffAmp.get() * Math.sign(Math.sin(2*Math.PI*t/(2*UI)) + 1e-9);
+    }
+    function noise(t) { return cmAmp.get() * Math.sin(2*Math.PI*fNoise*t) * Math.exp(0); }
+
+    function draw() {
+      const sk = skew.get();
+      const p = new Plot(canvas, {xmin:0, xmax:400, ymin:-900, ymax:900, xlabel:"time (ps)", ylabel:"mV"});
+      p.clear(); p.grid();
+      const N = 800;
+      const xs = [], vp = [], vn = [], vdiff = [];
+      for (let i = 0; i <= N; i++) {
+        const t = 400 * i / N;
+        // P carries +diff/2 + common noise sampled at t; N carries -diff/2 + common noise sampled at t - skew (skew delays N)
+        const dP =  0.5 * pDiff(t);
+        const dN = -0.5 * pDiff(t);
+        const nP = noise(t);
+        const nN = noise(t - sk);
+        vp.push(dP + nP);
+        vn.push(dN + nN);
+        vdiff.push((dP + nP) - (dN + nN));
+        xs.push(t);
+      }
+      p.trace(xs, vp, "#4fc3f7", 1.5);
+      p.trace(xs, vn, "#ff8a65", 1.5);
+      p.trace(xs, vdiff, "#66bb6a", 2.5);
+      p.hline(0, "#555", [4,4]);
+      p.label(310, 800, "P", "#4fc3f7");
+      p.label(310, -520, "N", "#ff8a65");
+      p.label(20, 850, "P−N (recovered)", "#66bb6a");
+
+      // residual common-mode metric: RMS of (noise(t)-noise(t-skew)) over the window, relative to cmAmp
+      let sumSq = 0, cnt = 0;
+      for (let t = 0; t <= 400; t += 1) { const d = noise(t) - noise(t - sk); sumSq += d*d; cnt++; }
+      const residual = Math.sqrt(sumSq / cnt);
+      const convMag = cmAmp.get() > 0 ? residual / cmAmp.get() : 0;
+      out.innerHTML = `Residual common-mode leakage in P−N ≈ <b>${eng(residual/1000, "V", 3)}</b> RMS &nbsp;|&nbsp; mode-conversion fraction ≈ <b>${(convMag*100).toFixed(1)}%</b> of injected CM noise ${sk === 0 ? "(zero skew → near-perfect cancellation)" : "(skew is leaking common-mode into your data!)"}`;
+    }
+    diffAmp.onInput(draw); cmAmp.onInput(draw); skew.onInput(draw); draw();
+  })();
+
+  /* ---------------- Demo 2: S21/S11 magnitude viewer ---------------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const len    = makeCtrl(ctrls, {label:"Length ℓ", min:1, max:30, step:1, value:10, unit:"in"});
+    const df     = makeCtrl(ctrls, {label:"Dielectric loss factor D<sub>f</sub>", min:0.001, max:0.02, step:0.001, value:0.008, unit:""});
+    const gamma  = makeCtrl(ctrls, {label:"Mismatch Γ", min:0, max:0.3, step:0.01, value:0.1, unit:""});
+    const fnyq   = makeCtrl(ctrls, {label:"Nyquist frequency", min:1, max:40, step:0.5, value:14, unit:"GHz"});
+
+    function s21dB(fGHz, L, Df) {
+      // insertion loss model: -(k*sqrt(f) + m*f) * length, k ~ conductor(skin) coefficient, m ~ dielectric coefficient scaled by Df
+      const k = 0.06;           // dB/in per sqrt(GHz), conductor/skin-effect term
+      const m = 0.35 * (Df / 0.01); // dB/in per GHz, dielectric term scaled to Df
+      return -(k*Math.sqrt(fGHz) + m*fGHz) * L;
+    }
+    function s11dB(fGHz, L, G) {
+      // return-loss ripple from a mismatch: ripple period set by electrical length (quarter-wave recombination)
+      // effective electrical length in "ripple cycles per GHz" -- longer line => faster ripple in frequency
+      const cyclesPerGHz = 0.15 * L; // heuristic scaling tied to length so longer lines ripple faster
+      const s11mag = G * Math.abs(Math.sin(Math.PI * cyclesPerGHz * fGHz));
+      return 20*Math.log10(Math.max(s11mag, 1e-6));
+    }
+
+    function draw() {
+      const L = len.get(), D = df.get(), G = gamma.get(), fn = fnyq.get();
+      const p = new Plot(canvas, {xmin:0.1, xmax:40, ymin:-80, ymax:5, xlog:true, xlabel:"frequency (GHz)", ylabel:"dB"});
+      p.clear(); p.grid();
+      const xs = [], s21 = [], s11 = [];
+      const N = 300;
+      for (let i = 0; i <= N; i++) {
+        const f = 0.1 * Math.pow(400, i/N); // log sweep 0.1 -> 40 GHz
+        xs.push(f);
+        s21.push(s21dB(f, L, D));
+        s11.push(s11dB(f, L, G));
+      }
+      p.trace(xs, s21, "#4fc3f7", 2.5);
+      p.trace(xs, s11, "#ff8a65", 2);
+      p.vline(fn, "#66bb6a", [5,4]);
+      p.label(0.13, 2, "S21 (insertion loss)", "#4fc3f7");
+      p.label(0.13, -6, "S11 (return loss ripple)", "#ff8a65");
+
+      const ilAtNyq = s21dB(fn, L, D);
+      // worst-case (most negative) return loss magnitude across sweep = worst matching
+      let worstS11 = -Infinity;
+      for (let i = 0; i <= N; i++) { const f = 0.1*Math.pow(400,i/N); worstS11 = Math.max(worstS11, s11dB(f,L,G)); }
+      out.innerHTML = `IL at Nyquist (${fn.toFixed(1)} GHz) ≈ <b>${ilAtNyq.toFixed(1)} dB</b> &nbsp;|&nbsp; worst-case S11 ≈ <b>${worstS11.toFixed(1)} dB</b> (return loss ≈ <b>${(-worstS11).toFixed(1)} dB</b>)`;
+    }
+    len.onInput(draw); df.onInput(draw); gamma.onInput(draw); fnyq.onInput(draw); draw();
+  })();
+
+  /* ---------------- quiz ---------------- */
+  renderQuiz("quiz1", [
+    {q:"Differential signaling primarily rejects which kind of noise?",
+     opts:["Common-mode noise picked up equally on both lines", "High-frequency noise only", "DC offset only", "Crosstalk from the same-layer traces only"], a:0,
+     why:"Because the receiver senses P−N, any noise induced equally on both lines (common-mode) cancels in the subtraction."},
+    {q:"A VNA measures |S11| = 0.05. What is the return loss in dB?",
+     num:26, tol:2, unit:"dB",
+     why:"Return loss $=-20\\log_{10}(0.05) = 26.0$ dB."},
+    {q:"A channel has |S21| = 0.5. What is the insertion loss in dB?",
+     num:-6, tol:1, unit:"dB",
+     why:"Insertion loss $=20\\log_{10}(0.5) = -6.0$ dB — the signal's voltage amplitude is cut in half."},
+    {q:"Why is 50 Ω the standard single-ended impedance?",
+     opts:["It minimizes attenuation only", "It maximizes power handling only", "It's a compromise between max power handling (~30 Ω) and min attenuation (~77 Ω) in coax", "It matches the impedance of free space"], a:2,
+     why:"30 Ω coax maximizes power handling, 77 Ω coax minimizes attenuation; 50 Ω splits the difference and became the universal standard."},
+    {q:"In mixed-mode S-parameters, SDD21 represents:",
+     opts:["Common-mode return loss", "Differential insertion loss", "Mode conversion from differential to common", "Common-mode insertion loss"], a:1,
+     why:"SDD21 is differential-in, differential-out transmission — the differential insertion loss your data experiences."},
+    {q:"What is a common differential impedance target for PCIe/USB/Ethernet SerDes lanes?",
+     num:100, tol:5, unit:"Ω",
+     why:"100 Ω differential is the standard target for most modern SerDes lanes (PCIe, USB, Ethernet)."},
+    {q:"Intra-pair skew between P and N primarily causes:",
+     opts:["Higher characteristic impedance", "Differential-to-common-mode conversion", "Lower insertion loss", "Increased return loss margin"], a:1,
+     why:"Skew misaligns the subtraction timing, so what should cancel as common-mode instead leaks into (and out of) the differential signal — mode conversion."}
+  ], "Differential signaling & S-parameters — check yourself");
+});
+</script>
+</body>
+</html>

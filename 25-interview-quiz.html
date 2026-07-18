@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Interview Gauntlet — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="25-interview-quiz.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">🏁 Final Boss</span>
+    <h1>25. The Interview Gauntlet</h1>
+    <p class="subtitle">Thirty-four job-interview-grade questions across five rounds — your closed-book rehearsal for a Power/Signal-Integrity role at a leading AI-hardware company.</p>
+
+    <h2>How a PI/SI interview actually runs</h2>
+    <p>A real loop for these teams usually has four stages, and each rewards a different skill:</p>
+    <ul>
+      <li><b>Phone screen (30–45 min).</b> Fundamentals and vocabulary. Can you define $Z_0$, reflection coefficient, target impedance, the droop hierarchy, and talk fluently about return paths? This is a filter — miss the basics and there is no onsite.</li>
+      <li><b>Deep technical (60 min, whiteboard).</b> Derivations and back-of-envelope estimates. Expect "derive $Z_{target}$", "compute this via-stub resonance", "why does paralleling caps create a peak?" You <i>will</i> be asked to estimate a number with no calculator.</li>
+      <li><b>Design scenario (60 min).</b> "Here is a 0.75 V core rail drooping 90 mV — debug it." Open-ended, multi-step, no single right answer — they watch <i>how</i> you reason and whether you converge.</li>
+      <li><b>Behavioral (45 min).</b> Ownership, conflict, and a war story: a hard debug, a disagreement with a layout designer, a time you were wrong.</li>
+    </ul>
+
+    <div class="box key"><span class="box-title">🔑 How to take this gauntlet</span>
+      Attempt every round <b>closed-book</b>, grade it, then revisit the linked course page for anything you miss. Each round grades independently. Three habits win technical rounds, and this quiz drills all three:
+      <ul style="margin:.5em 0 0">
+        <li><b>State your assumptions out loud.</b> "I'll assume $I_{transient}$ is the full 120 A step and 3 % ripple on 0.8 V" — an interviewer would rather correct an assumption than watch you freeze.</li>
+        <li><b>Estimate on the whiteboard.</b> Memorize the round-5 numbers so cold that $170$ ps/in, $2.1\,\mu$m skin depth at 1 GHz, and $Z_{target}=\Delta V/I$ fall out instantly.</li>
+        <li><b>Think aloud.</b> Narrate the reasoning chain, not just the answer. The <b>why</b> under each question below is written as the full chain an interviewer wants to hear — read it even when you get the question right.</li>
+      </ul>
+    </div>
+
+    <p style="color:var(--text-dim)">Each question carries a difficulty badge: <b style="color:#4fc3f7">[T1 · core]</b> phone-screen fundamentals, <b style="color:#7e9">[T2 · applied]</b> onsite whiteboard, <b style="color:#f7a">[T3 · expert]</b> senior/staff-level depth (Sandler critique, 224G/HBM4 co-design, VPD/BSPDN economics). Aim for the scoring bar at the bottom.</p>
+
+    <h2>Round 1 — SI Fundamentals</h2>
+    <div id="quiz1"></div>
+
+    <h2>Round 2 — PI Deep Dive</h2>
+    <div id="quiz2"></div>
+
+    <h2>Round 3 — High-Speed &amp; Modern</h2>
+    <div id="quiz3"></div>
+
+    <h2>Round 4 — Design Scenarios</h2>
+    <div id="quiz4"></div>
+
+    <h2>Round 5 — Numbers You Should Know</h2>
+    <p>Rapid-fire. No calculator, no page references — an interviewer expects these in seconds.</p>
+    <div id="quiz5"></div>
+
+    <h2>Scoring &amp; the behavioral round</h2>
+    <div class="box key"><span class="box-title">🎯 Scoring guide</span>
+      Score each round out of its own total and read the <i>lowest</i> round, not the average — interviews fail on your weakest topic.
+      <ul style="margin:.5em 0 0">
+        <li><b>≥ 80 % in every round</b> — you are interview-ready. Do a few timed mock whiteboard problems and go.</li>
+        <li><b>70–80 % overall, one weak round</b> — targeted review. Weak on Round 2? Re-read <b>Pages 15–19</b> (target impedance, decoupling, droop, VRM). Weak on Round 3? <b>Pages 11–13</b> (eye/jitter, S-parameters, equalization).</li>
+        <li><b>&lt; 70 % in Rounds 2 or 4</b> — restart <b>Part IV (PI Core, Pages 15–20)</b>; that is the deep end these roles hire for.</li>
+        <li><b>&lt; 70 % in Round 1 or 5</b> — restart <b>Part II (Pages 06–10)</b> and re-memorize the canonical numbers; the fundamentals must be automatic before the deep dives land.</li>
+      </ul>
+      Page 24's preparation map links every interview theme back to the page that covers it — use it to plan your review.
+    </div>
+
+    <h3>The behavioral round — what they are really testing</h3>
+    <p>These roles own signoff on hardware that costs millions to respin, so the behavioral round probes <b>ownership, rigor, and how you handle being wrong or disagreed with</b>. Prepare two or three concrete stories using the STAR shape (Situation, Task, Action, Result) and rehearse the numbers in them. Classic prompts and what a strong answer contains:</p>
+    <ul>
+      <li><b>"Tell me about your hardest debug."</b> They want a structured hunt, not luck: symptom → hypothesis → the measurement that isolated the cause → the fix → how you <i>confirmed</i> it and prevented recurrence. The war story that lands is "SerDes BER stuck at 1e-6; I isolated it to a via anti-pad / missing ground stitching, fixed the return path, and correlated it back to sim." End with the quantified result (1e-6 → &lt;1e-14) and the design-rule you added.</li>
+      <li><b>"Tell me about a disagreement with a layout or design engineer."</b> They are checking whether you win with data and stay collaborative. Good shape: you disagreed on, say, a plane split or decap placement; you brought an impedance plot or a step-load sim instead of an opinion; you found a solution that met both the routing and the PDN constraint. Show you separated the person from the problem.</li>
+      <li><b>"Tell me about a time you were wrong / a design escaped."</b> They want intellectual honesty and a systemic fix. Name the miss (e.g. the model omitted mounting inductance so the anti-resonance peak was real in the lab), own it plainly, and describe the process change that caught the class of error, not just the one bug.</li>
+      <li><b>"Why do you want to work on power/signal integrity here?"</b> Connect to the stakes: AI GPUs now draw 800–3,000+ A at sub-1 V with sub-0.1 mΩ PDN targets, so PI/SI is a first-class limiter of compute. Show you know their problem is hard and current.</li>
+    </ul>
+    <p>Answer in the first person ("I did", not "we did"), lead with your own contribution, and always close the loop with a measured result. Then go get the offer.</p>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const T1 = '<span style="font-size:.72em;font-weight:700;color:#4fc3f7;letter-spacing:.03em">[T1 · core]</span> ';
+  const T2 = '<span style="font-size:.72em;font-weight:700;color:#7fe9a3;letter-spacing:.03em">[T2 · applied]</span> ';
+  const T3 = '<span style="font-size:.72em;font-weight:700;color:#f79ac1;letter-spacing:.03em">[T3 · expert]</span> ';
+
+  /* =================== ROUND 1 — SI FUNDAMENTALS =================== */
+  renderQuiz("quiz1", [
+    {q: T1 + 'The classic opener: <b>why 50&nbsp;&Omega;</b> for single-ended interconnect?',
+     opts: [
+       "Because 50 Ω exactly matches the impedance of free space",
+       "A historical compromise: coax handles max power near 30 Ω and has minimum attenuation near 77 Ω, and 50 Ω splits the difference",
+       "It is the resistance of a standard 1 oz copper trace",
+       "Because it makes the reflection coefficient exactly zero for any load"],
+     a: 1,
+     why: "The right answer names both endpoints of the trade: in coax, peak power-handling sits near $30\\,\\Omega$ and minimum attenuation near $77\\,\\Omega$; $50\\,\\Omega$ is the engineering compromise that then became universal. Differential targets are separate ($100\\,\\Omega$ for PCIe/USB, $85\\text{–}90\\,\\Omega$ for DDR/HBM). See Page 10."},
+
+    {q: T1 + 'A 50&nbsp;&Omega; line drives a 75&nbsp;&Omega; load. Compute the reflection coefficient $\\Gamma$.',
+     num: 0.2, tol: 0.02,
+     why: "$\\Gamma=\\dfrac{Z_L-Z_0}{Z_L+Z_0}=\\dfrac{75-50}{75+50}=\\dfrac{25}{125}=+0.2$. Positive because $Z_L>Z_0$: 20% of the incident wave reflects, and the load sees $1+\\Gamma=1.2\\times$ the incident amplitude. Return loss $=-20\\log_{10}0.2\\approx14$ dB. See Page 07."},
+
+    {q: T2 + 'A signal has a <b>35&nbsp;ps</b> rise time. Estimate its bandwidth (knee frequency) in GHz.',
+     num: 10, tol: 1.5, unit: "GHz",
+     why: "Bogatin's rule: $BW\\approx\\dfrac{0.35}{t_r}=\\dfrac{0.35}{35\\,\\text{ps}}=10$ GHz. The killer follow-up: bandwidth is set by <i>rise time, not clock rate</i> — a slow clock with a 35 ps edge is still a 10 GHz problem. See Page 05."},
+
+    {q: T2 + 'When must you treat an interconnect as a distributed transmission line rather than a lumped element?',
+     opts: [
+       "Whenever the trace is longer than 1 inch, regardless of edge rate",
+       "Only above 1 GHz clock frequency",
+       "When the one-way propagation delay is comparable to or larger than the rise time — the common threshold is $t_d \\gtrsim t_r/6$",
+       "Only for differential pairs"],
+     a: 2,
+     why: "It is a delay-vs-edge-rate decision, not an absolute length. Rule of thumb: go distributed when $t_d\\gtrsim t_r/6$ (some use $t_r/10$). A 1-inch trace with a 20 ps edge rings; a 6-inch trace with a 5 ns edge is lumped. See Page 06."},
+
+    {q: T2 + 'You have a <b>point-to-point</b> net, one driver, one receiver, and you want to burn <b>zero static power</b> in the termination. Which scheme?',
+     opts: [
+       "Parallel (end) termination — a resistor to ground at the receiver",
+       "Series (source) termination — a resistor at the driver sized to $Z_0 - Z_{driver}$",
+       "Thevenin termination — a resistor divider to both rails",
+       "No termination is ever needed on point-to-point nets"],
+     a: 1,
+     why: "Series/source termination sits at the driver, sized $R=Z_0-Z_{driver}$, and draws no DC current (the receiver is high-impedance) — ideal for point-to-point and low power. Parallel termination matches cleanly but burns static power continuously, which matters for the PDN budget. See Page 07."},
+
+    {q: T1 + 'At high frequency, where does the <b>return current</b> of a microstrip flow in the reference plane?',
+     opts: [
+       "Spread uniformly across the entire plane to minimize resistance",
+       "Concentrated directly under the signal trace, to minimize loop inductance",
+       "Back through the nearest power pin",
+       "It does not flow — the plane is at 0 V everywhere"],
+     a: 1,
+     why: "Current is always a loop. At DC the return spreads to minimize <i>resistance</i>; at signal frequencies the $\\omega L$ term dominates, so the return concentrates right under the trace to minimize <i>loop inductance</i>. This is why a plane split under a trace is so destructive — it forces a detour, exploding loop inductance and radiating. See Page 09."},
+
+    {q: T3 + 'A PCIe Gen4 channel shows a deep insertion-loss notch. The layer transition left a <b>120 mil</b> residual via stub (effective $D_k\\approx4$). At what frequency is the quarter-wave stub resonance?',
+     num: 12.3, tol: 1.5, unit: "GHz",
+     why: "$f_{res}=\\dfrac{c}{4\\,L_{stub}\\sqrt{D_{k,\\text{eff}}}}=\\dfrac{3\\times10^{11}\\,\\text{mm/s}}{4(3.05\\,\\text{mm})(2)}\\approx12.3$ GHz — right in the PCIe Gen4 band. The stub is an open quarter-wave stub that shorts the through-signal at resonance. Fix: backdrill the stub (aim for &lt;15 mil residual), or route on a layer that avoids the stub. See Page 08/13."}
+  ], "Round 1 — SI Fundamentals");
+
+  /* =================== ROUND 2 — PI DEEP DIVE =================== */
+  renderQuiz("quiz2", [
+    {q: T2 + 'Derive the target impedance for a <b>0.8 V</b> core rail that tolerates <b>3 % ripple</b> and sees a <b>120 A</b> current step. Give $Z_{target}$ in m&Omega;.',
+     num: 0.2, tol: 0.03, unit: "mΩ",
+     why: "$Z_{target}=\\dfrac{\\Delta V}{I_{transient}}$. Allowed ripple $\\Delta V=0.03\\times0.8\\,\\text{V}=24$ mV; with the full 120 A step, $Z_{target}=\\dfrac{24\\,\\text{mV}}{120\\,\\text{A}}=0.2$ mΩ. State your $I_{transient}$ assumption out loud — some conventions use ~50% of $I_{max}$. Goal: keep $|Z(f)|$ flat and below this from DC to the bandwidth of interest. See Page 15."},
+
+    {q: T2 + 'You parallel a 10 &micro;F and a 100 nF cap and a new impedance <b>peak</b> appears between their self-resonant frequencies. What is the mechanism?',
+     opts: [
+       "The two capacitances simply add, raising impedance",
+       "Anti-resonance: above its SRF the larger cap looks inductive (its ESL), and that ESL forms a parallel-LC tank with the smaller cap's capacitance — a parallel resonance PEAKS the impedance between the two SRFs",
+       "The ESRs add in series and dominate",
+       "The smaller cap saturates and stops decoupling"],
+     a: 1,
+     why: "Above SRF a cap is inductive. The lower-SRF (big) cap's ESL resonates with the higher-SRF (small) cap's C, forming a <i>parallel</i> LC tank → an impedance maximum (anti-resonance) between the SRFs. It is the classic PDN failure mode. Damp it with controlled-ESR parts, more same-value caps, or a gentler value spread. See Page 16/17."},
+
+    {q: T2 + 'A decap has $C=100$ nF and effective mounting inductance (ESL) $=1$ nH. Compute its self-resonant frequency (SRF) in MHz.',
+     num: 15.9, tol: 1.5, unit: "MHz",
+     why: "$\\text{SRF}=\\dfrac{1}{2\\pi\\sqrt{L\\,C}}=\\dfrac{1}{2\\pi\\sqrt{(1\\,\\text{nH})(100\\,\\text{nF})}}\\approx15.9$ MHz. Below SRF the part is capacitive (useful); above it, the mounting inductance takes over. Note ESL is dominated by the <i>mount/loop</i> (via length, pad geometry), not the cap body — that is usually the real limiter. See Page 16."},
+
+    {q: T2 + 'In the 1st/2nd/3rd droop hierarchy, which stage services the <b>2nd droop</b> and what sets its frequency?',
+     opts: [
+       "On-die decap; ~100 MHz–GHz",
+       "Package inductance resonating with on-die capacitance; ~1–50 MHz, tens–hundreds of ns",
+       "Board bulk caps and the VRM control loop; sub-MHz",
+       "The transistor gate capacitance; ~10 GHz"],
+     a: 1,
+     why: "Mapping (memorize it): 1st droop ~100 MHz–GHz, sub-ns, serviced by <b>on-die decap</b>; 2nd droop ~1–50 MHz, tens–hundreds ns, set by <b>package L resonating with on-die C</b>; 3rd droop sub-MHz, µs, set by <b>board bulk caps + VRM loop bandwidth</b>. Each droop is an impedance peak at $\\approx1/(2\\pi\\sqrt{L_{stage}C_{stage}})$. See Page 18."},
+
+    {q: T3 + 'Why does a power/ground plane pair produce impedance <b>peaks</b> in the mid-MHz–GHz range even with good decoupling?',
+     opts: [
+       "The planes act as a resistor that heats up",
+       "The plane pair is a parallel-plate resonant cavity; standing-wave modes at $f=\\frac{c}{2\\sqrt{\\varepsilon_r}}\\sqrt{(m/a)^2+(n/b)^2}$ create impedance peaks that surface decaps can't reach",
+       "The planes radiate all the energy away",
+       "DC IR drop increases with frequency"],
+     a: 1,
+     why: "A plane pair is a 2-D resonant cavity. Its modes (dimensions $a,b$) create sharp impedance peaks where discrete surface-mount caps are too far/too inductive to help — you fight them with plane spacing (thin dielectric lowers cavity Z), buried capacitance, and damping. See Page 17."},
+
+    {q: T2 + 'Why do PDN engineers measure sub-m&Omega; impedance with a <b>2-port shunt-through</b> VNA setup rather than a 1-port reflection measurement?',
+     opts: [
+       "2-port is cheaper",
+       "A 1-port reflection measurement loses resolution near 0 Ω (range ~1 Ω–2 kΩ, ~66 dB DR); 2-port shunt-through reaches ~1 mΩ–225 Ω with ~108 dB dynamic range — necessary to resolve sub-mΩ PDNs",
+       "2-port eliminates the need for calibration",
+       "1-port cannot measure above 1 MHz"],
+     a: 1,
+     why: "Near a short, $\\Gamma\\to-1$ and 1-port reflection loses all sensitivity — you cannot resolve a milliohm from a reflection coefficient. The 2-port shunt-through drives current through the DUT and senses the tiny voltage, giving ~108 dB DR and a ~150 µΩ floor. Watch for the low-frequency ground loop (fix with a common-mode transformer). See Page 22."},
+
+    {q: T2 + 'How does the VRM control-loop bandwidth relate to voltage droop?',
+     opts: [
+       "The VRM regulates perfectly at all frequencies, so droop is purely resistive",
+       "The loop bandwidth (typically tens–hundreds of kHz) sets how fast the VRM can respond; it governs the 3rd (slowest) droop, and beyond that bandwidth the output caps and PDN must carry the transient",
+       "Higher loop bandwidth always eliminates all three droops",
+       "Loop bandwidth only affects steady-state DC accuracy"],
+     a: 1,
+     why: "A buck VRM is a feedback loop with finite bandwidth (~tens–hundreds of kHz crossover). Below it, the VRM sources current and holds the rail; above it, the VRM is 'blind' and the decoupling network alone must supply the di/dt. That crossover sets the 3rd-droop recovery. Load-line/AVP centers the rail to halve the effective transient window. See Page 19."},
+
+    {q: T3 + 'A junior engineer insists you "always need three decades of capacitor values" on every rail. Critique the <b>myth of three cap values</b>.',
+     opts: [
+       "It is correct — always use exactly three values",
+       "Every distinct value pair you parallel creates an anti-resonance peak; a scattered zoo of values makes many peaks. Modern practice favors fewer values with more caps each, controlled-ESR parts, and a gentle value spread — the goal is a flat, low-Q, non-peaking profile, not a bag of decades",
+       "You should use one single value only, always",
+       "Cap values are irrelevant; only quantity matters"],
+     a: 1,
+     why: "The reflexive 'one big, one medium, one small' recipe can create sharp anti-resonances between each SRF pair. The Sandler/Novak view: chase a <i>flat, resistive, monotonic</i> $|Z(f)|$ — use fewer values with more parts, controlled-ESR caps to lower peak Q, and mind the peak-to-average ratio. Meeting a flat target is necessary but a sharp reactive peak under it still rings. See Page 16/17."}
+  ], "Round 2 — PI Deep Dive");
+
+  /* =================== ROUND 3 — HIGH-SPEED & MODERN =================== */
+  renderQuiz("quiz3", [
+    {q: T2 + 'PAM4 carries 2 bits/symbol at half the baud rate of NRZ — so why does it need strong <b>FEC</b>?',
+     opts: [
+       "PAM4 has no downside; FEC is optional",
+       "PAM4 packs 4 levels into the same amplitude, so each eye is ~1/3 the height → about a 9.5 dB SNR penalty per eye. Raw BER is far worse (pre-FEC ~1e-4 to 1e-6), so it relies on strong FEC (KP4/RS/LDPC) to reach post-FEC 1e-12 to 1e-15",
+       "FEC is only needed because PAM4 doubles the baud rate",
+       "PAM4 is immune to crosstalk, so FEC handles reflections only"],
+     a: 1,
+     why: "Four levels in the same swing means one-third the eye amplitude → $20\\log_{10}(3)\\approx9.5$ dB SNR penalty per sub-eye vs NRZ. That is the price for halving the Nyquist frequency. Links live with a high pre-FEC BER (1e-4…1e-6) and rely on strong FEC to hit 1e-12+, trading latency for reach. See Page 12/13."},
+
+    {q: T1 + 'Which of these can close a high-speed eye?',
+     opts: [
+       "ISI only",
+       "Crosstalk only",
+       "Jitter only",
+       "All of them — ISI, crosstalk, jitter (RJ+DJ), reflections, and PSU/rail noise all close the eye"],
+     a: 3,
+     why: "Eye closure is the sum of every impairment: ISI (loss/dispersion), crosstalk (NEXT/FEXT), jitter (RJ Gaussian + DJ bounded), reflections (impedance discontinuities), and power-supply/rail noise coupling in — this last one is the direct SI↔PI link (rail noise → jitter at 10–100 ps/mV). Naming rail noise here signals PI/SI breadth. See Page 11."},
+
+    {q: T2 + 'How do CTLE and DFE differ in their effect on <b>crosstalk and noise</b>?',
+     opts: [
+       "Both amplify crosstalk equally",
+       "CTLE is a linear analog peaking filter — it boosts high frequency but amplifies noise and crosstalk along with the signal; DFE feeds back <i>decided</i> symbols to cancel post-cursor ISI without amplifying noise/crosstalk ('crosstalk-neutral')",
+       "DFE amplifies crosstalk; CTLE cancels it",
+       "Neither has any effect on crosstalk"],
+     a: 1,
+     why: "CTLE (and Tx FFE) are linear: they lift the near-Nyquist response but boost whatever noise and crosstalk live there too. DFE is nonlinear — it subtracts the ISI contribution of already-decided bits, so it cancels post-cursor ISI without lifting the noise floor, hence 'crosstalk-neutral.' Modern Rx chains combine Tx FFE + Rx CTLE + Rx DFE, co-optimized. See Page 12."},
+
+    {q: T3 + 'What does the <b>COM</b> (Channel Operating Margin) metric represent?',
+     opts: [
+       "The DC resistance of the channel",
+       "A single-number, standardized pass/fail figure of merit: $\\text{COM}=20\\log_{10}(A_{signal}/A_{noise})$ in dB at a target BER, computed after applying optimized Tx/Rx equalization to the S-parameter channel",
+       "The total insertion loss at Nyquist only",
+       "The eye height in millivolts before equalization"],
+     a: 1,
+     why: "COM (IEEE 802.3bj) rolls the whole channel into one dB number: take the S-parameter channel, apply auto-optimized FFE/CTLE/DFE, form the available signal amplitude vs the aggregate noise (residual ISI + reflections + NEXT/FEXT + noise), and report $20\\log_{10}(A_{sig}/A_{noise})$ at the target BER. It complements — does not replace — IBIS-AMI vendor simulation. See Page 13."},
+
+    {q: T2 + 'Which statement about <b>PCIe 6.0</b> is correct?',
+     opts: [
+       "It uses NRZ at 32 GT/s with no FEC",
+       "It moves to PAM4 at 64 GT/s/lane and adds FLIT mode with fixed-size FEC blocks (plus CRC) to manage the higher raw error rate",
+       "It is slower than PCIe 5.0",
+       "It abandons differential signaling for single-ended"],
+     a: 1,
+     why: "PCIe 6.0 doubles to 64 GT/s/lane by switching from NRZ to PAM4, and — because PAM4 raises the raw BER — introduces FLIT mode: fixed-size flow-control units protected by lightweight FEC + CRC with &lt;2 ns added latency. PCIe 7.0 (ratified 2025) doubles again to 128 GT/s/lane, still PAM4 + FLIT. See Page 13."},
+
+    {q: T2 + 'A 224G-class lane runs PAM4 at <b>112 GBd</b>. What is the unit interval (UI) in ps?',
+     num: 8.93, tol: 0.3, unit: "ps",
+     why: "$\\text{UI}=\\dfrac{1}{112\\,\\text{GBd}}=\\dfrac{1}{112\\times10^9}\\approx8.93$ ps. At PAM4 that is 2 bits/symbol → 224 Gb/s/lane, with a Nyquist near 56 GHz. The whole timing budget (jitter, skew, EQ) lives inside ~9 ps — which is why intra-pair skew must be sub-ps. See Page 13."},
+
+    {q: T2 + 'What fundamentally distinguishes <b>DDR5</b> signaling from a <b>SerDes</b> link?',
+     opts: [
+       "DDR5 is serial and differential with an embedded clock; SerDes is parallel single-ended",
+       "DDR5 is a wide parallel, mostly single-ended, source-synchronous bus (fly-by topology, forwarded strobe, ODT and in-DRAM DFE); a SerDes lane is a serial differential link with an embedded clock recovered by a CDR and heavy Tx/Rx equalization",
+       "They are electrically identical",
+       "DDR5 uses PAM4 and SerDes uses NRZ, but otherwise the same"],
+     a: 1,
+     why: "DDR5 = parallel single-ended data with a forwarded strobe (source-synchronous), fly-by routing, on-die termination, and DFE inside the DRAM Rx — timing is closed against the strobe with per-bit deskew training. A SerDes lane = one serial differential pair, clock embedded in the data and recovered by a CDR, with FFE/CTLE/DFE doing the heavy lifting. Different worlds: parallel skew/ODT vs serial EQ/CDR. See Page 10/13."}
+  ], "Round 3 — High-Speed & Modern");
+
+  /* =================== ROUND 4 — DESIGN SCENARIOS =================== */
+  renderQuiz("quiz4", [
+    {q: T2 + 'Your <b>0.75 V</b> core rail shows a 90 mV droop that peaks <b>~40 ns</b> after a workload current step. Which PDN stage is the prime suspect, and what do you change?',
+     opts: [
+       "1st droop / on-die decap — add more transistor gate cap",
+       "2nd droop / package — the package inductance resonating with on-die C dominates at tens of ns (~1–50 MHz); add/optimize package caps and cut package loop inductance",
+       "3rd droop / VRM loop — increase the VRM loop bandwidth",
+       "It is pure DC IR drop — widen the copper planes"],
+     a: 1,
+     why: "The ~40 ns timescale (≈ tens of MHz) points squarely at the <b>2nd (package) droop</b>: package inductance resonating with on-die capacitance. Fixes live at the package tier — more/better package decoupling, lower package mount inductance, on-package caps. On-die decap addresses sub-ns 1st droop; the VRM loop addresses µs 3rd droop; neither matches a 40 ns event. See Page 18."},
+
+    {q: T2 + 'On a PCIe Gen4 channel, S21 shows a sharp <b>notch at 12.3 GHz</b>. Diagnose it.',
+     opts: [
+       "Dielectric loss — switch to a lower-Df laminate",
+       "A quarter-wave via-stub resonance (a ~120 mil residual stub resonates near 12.3 GHz and shorts the through-signal); backdrill the stub or reroute to shorten it",
+       "Crosstalk from an adjacent aggressor",
+       "VRM switching noise coupling into the channel"],
+     a: 1,
+     why: "A deep, narrow S21 notch is the signature of a via-stub quarter-wave resonance, not broadband loss (which is smooth) or crosstalk. $f_{res}=c/(4L_{stub}\\sqrt{D_k})$ puts a 120 mil stub at ~12.3 GHz. Fix by backdrilling to &lt;15 mil residual, or routing the transition on a layer that leaves little stub. See Page 08/13."},
+
+    {q: T2 + 'A new GPU board has <b>15–25 power rails</b>. How do you prioritize PDN effort?',
+     opts: [
+       "Treat every rail identically with the same decoupling recipe",
+       "Rank rails by current magnitude, di/dt, and tolerance: the high-current low-voltage core rail (hundreds of A, tight sub-mΩ $Z_{target}$) gets the deepest PDN work; sensitive low-noise rails (e.g. HBM VDDQ, PLL/clock) get dedicated quiet treatment; benign low-current rails get a light touch",
+       "Prioritize whichever rail has the highest voltage",
+       "Do the easiest rails first and stop when out of time"],
+     a: 1,
+     why: "Engineering is triage. The 800+ A, ~0.85 V core rail with a sub-0.1 mΩ target dominates the risk and gets the most planes, caps, and analysis; noise-critical rails (HBM VDDQ &lt;5 mV ripple, clock/PLL supplies) get isolation and dedicated decoupling; low-current housekeeping rails get standard treatment. Prioritize by current × di/dt × sensitivity, not by count. See Page 15/20."},
+
+    {q: T3 + 'Your PDN impedance <b>measurement and simulation agree above ~1 MHz but diverge badly below it</b>. Most likely cause?',
+     opts: [
+       "The simulation model is simply wrong everywhere",
+       "The 2-port shunt-through setup has a DC ground loop through the cable shields corrupting the low-frequency reading; break it with a common-mode transformer/isolator, then re-measure",
+       "The capacitors changed value below 1 MHz",
+       "The VNA is broken"],
+     a: 1,
+     why: "Sim-vs-measure that agrees at HF but diverges below ~1 MHz is the textbook <b>ground-loop</b> artifact of shunt-through: the outer shields form a low-impedance DC loop that shunts the measurement at low frequency. The fix is a common-mode transformer / semi-floating isolator (e.g. Picotest J2102), not a model change. Suspect the fixture before the model when the discrepancy is frequency-localized to where the ground loop bites. See Page 22."},
+
+    {q: T3 + 'A PDN impedance profile has an <b>anti-resonance peak at 350 MHz</b> that exceeds target. What is the right fix?',
+     opts: [
+       "Add many more capacitors of a brand-new, different value",
+       "Damp and flatten the peak: use controlled-ESR (or reverse-geometry) caps, add same-value parts to lower the peak Q, and adjust the value spread so the parallel-LC tank is broadened rather than sharpened — target a flat, low-Q, non-peaking profile",
+       "Ignore it — a peak below the transistors never matters",
+       "Increase the VRM output voltage to compensate"],
+     a: 1,
+     why: "A sharp anti-resonance is a high-Q parallel-LC tank between two caps' SRFs. Adding yet another disparate value can spawn <i>new</i> peaks. Lower the peak by adding damping resistance (controlled-ESR parts), more same-value caps, and a gentler value spread. Per Sandler: even a peak <i>under</i> target can ring, so chase flatness/monotonicity and verify with a step-load time-domain sim, not just the $|Z(f)|$ mask. See Page 16/17."},
+
+    {q: T3 + 'An interviewer asks about the trade-off of <b>backside power delivery (BSPDN)</b> for a next-gen accelerator. What is the key tension?',
+     opts: [
+       "It has no downsides — it strictly improves everything",
+       "BSPDN moves power rails to the wafer backside, cutting IR drop and droop and freeing frontside metal for signal routing — but burying the device layer under power metal makes heat extraction harder, so it is an electro-thermal trade-off",
+       "It only helps signal integrity, never power",
+       "It increases IR drop but reduces cost"],
+     a: 1,
+     why: "BSPDN (Intel PowerVia on 18A, TSMC A16 Super Power Rail in 2H 2026) delivers real PI wins — lower IR drop, lower droop, more signal routing area, a few % frequency and &gt;5–10% density. The catch is thermal: with the transistors sandwiched under backside power metal, getting heat out is harder, so PI in this era is inseparable from thermal co-design. Naming the electro-thermal tension is the staff-level answer. See Page 21."}
+  ], "Round 4 — Design Scenarios");
+
+  /* =================== ROUND 5 — NUMBERS YOU SHOULD KNOW =================== */
+  renderQuiz("quiz5", [
+    {q: T1 + 'Propagation delay of a <b>3-inch</b> FR4 trace ($D_k\\approx4$), in ps?',
+     num: 510, tol: 40, unit: "ps",
+     why: "FR4 signal speed is ~6 in/ns → ~170 ps/in. $3\\times170=510$ ps. Equivalent numbers to have cold: 6 in/ns = 15 cm/ns ≈ 70 ps/cm. See Page 06."},
+
+    {q: T2 + 'Copper skin depth at <b>4 GHz</b>, in µm?',
+     num: 1.05, tol: 0.2, unit: "µm",
+     why: "Skin depth $\\propto1/\\sqrt{f}$, anchored at $\\approx2.1\\,\\mu$m @ 1 GHz. At 4 GHz: $2.1/\\sqrt{4}=1.05\\,\\mu$m. (At 10 GHz it is ~0.66 µm.) This is why AC resistance and conductor loss climb as $\\sqrt{f}$. See Page 08."},
+
+    {q: T2 + 'Target impedance for a <b>1.0 V</b> rail, <b>5 %</b> ripple, <b>250 A</b> step, in m&Omega;?',
+     num: 0.2, tol: 0.03, unit: "mΩ",
+     why: "$Z_{target}=\\Delta V/I=(0.05\\times1.0\\,\\text{V})/250\\,\\text{A}=50\\,\\text{mV}/250\\,\\text{A}=0.2$ mΩ. Sub-milliohm targets are routine on modern AI core rails (some push &lt;0.1 mΩ flat DC–100 MHz). See Page 15."},
+
+    {q: T2 + 'Self-resonant frequency of a cap with $C=1$ µF and ESL $=1$ nH, in MHz?',
+     num: 5.03, tol: 0.5, unit: "MHz",
+     why: "$\\text{SRF}=\\dfrac{1}{2\\pi\\sqrt{LC}}=\\dfrac{1}{2\\pi\\sqrt{(1\\,\\text{nH})(1\\,\\mu\\text{F})}}\\approx5.0$ MHz. Bigger C pushes SRF down — which is exactly why bulk caps only help at low frequency and you need smaller, higher-SRF parts closer in. See Page 16."},
+
+    {q: T1 + 'Bandwidth (knee frequency) of a <b>25 ps</b> edge, in GHz?',
+     num: 14, tol: 1.5, unit: "GHz",
+     why: "$BW\\approx0.35/t_r=0.35/25\\,\\text{ps}=14$ GHz. Faster edges demand more channel bandwidth — the reason 224G links fight for every dB of loss out past their Nyquist. See Page 05."},
+
+    {q: T3 + 'A <b>200 µ&Omega;</b> PDN section dissipates 200 W at <b>1,000 A</b>. What does it dissipate at <b>3,000 A</b>, in W?',
+     num: 1800, tol: 150, unit: "W",
+     why: "$P=I^2R$, so tripling current gives $3^2=9\\times$ the loss: $200\\,\\text{W}\\times9=1{,}800$ W. This is the Rubin-era problem in one line — ~3,286 A vs H100's ~1,000 A means 9× the I²R at the same resistance, which is why the industry is driving to 48 V distribution and vertical power delivery. See Page 21."}
+  ], "Round 5 — Numbers You Should Know");
+});
+</script>
+</body>
+</html>

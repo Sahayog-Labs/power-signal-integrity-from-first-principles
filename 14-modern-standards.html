@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modern Standards: PCIe, SerDes, DDR, HBM & UCIe — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="14-modern-standards.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part III · High-Speed Links</span>
+    <h1>14. Modern Standards: PCIe, SerDes, DDR, HBM & UCIe</h1>
+    <p class="subtitle">Place today's major interfaces on one speed/modulation map and learn the numbers PI/SI interviews expect you to know cold.</p>
+
+    <p>Every idea in Parts II and III — reflections, loss, crosstalk, differential signaling, equalization, PAM4, via stubs — exists to serve a small set of real, standardized interfaces. This page is the reference card: what each family is, how fast it runs, what modulation and FEC it uses, and where it stresses the PDN as much as the channel.</p>
+
+    <h2>The SerDes speed ladder</h2>
+    <p>General-purpose serializer/deserializer (SerDes) links have marched up a fairly predictable ladder, doubling per-lane rate roughly every generation while increasingly leaning on PAM4 and forward error correction to keep the channel physically realizable:</p>
+    <table>
+      <thead><tr><th>Generation</th><th>Rate / lane</th><th>Modulation</th><th>Baud rate</th><th>UI</th></tr></thead>
+      <tbody>
+        <tr><td>Legacy</td><td>10–25 Gbps</td><td>NRZ</td><td>10–25 GBd</td><td>100–40 ps</td></tr>
+        <tr><td>Mid</td><td>56 Gbps</td><td>NRZ / early PAM4</td><td>56 / 28 GBd</td><td>17.9 / 35.7 ps</td></tr>
+        <tr><td>Current gen</td><td><b>112G PAM4</b></td><td>PAM4</td><td>56 GBd</td><td>17.9 ps</td></tr>
+        <tr><td>Latest gen</td><td><b>224G PAM4</b></td><td>PAM4</td><td>112 GBd</td><td>≈8.93 ps</td></tr>
+        <tr><td>Ethernet</td><td>IEEE 802.3dj — 1.6T</td><td>PAM4 ×8 lanes</td><td>8 × 224G</td><td>≈8.93 ps</td></tr>
+      </tbody>
+    </table>
+    <p>Every generation above 56G is DSP-based: the receiver samples with a high-speed ADC and does equalization, clock recovery, and error correction in the digital domain rather than with pure analog circuits — the "modern SerDes chain" from page 12. FEC is mandatory at these rates: KP4 (RS-FEC) is the standard inner code, and long optical links stack an additional outer FEC on top of it.</p>
+
+    <p>Why does FEC become mandatory rather than optional as rates climb? Two effects gang up: PAM4's ~9.5 dB SNR penalty (page 12) means the raw, pre-correction bit-error rate at 112G/224G is orders of magnitude worse than the legacy NRZ links this course started with — often 1e-4 to 1e-6, far too high to ship uncorrected — while the ever-shrinking UI leaves less and less timing margin to spend on any residual jitter. FEC trades a small amount of latency and a modest bandwidth overhead (extra parity bits) for many orders of magnitude of BER improvement, turning a marginal PAM4 channel into one that meets the 1e-12 to 1e-15 targets applications actually need. The cost is real, though: every additional FEC symbol adds pipeline latency, which is why PCIe 6.0's FLIT-integrated FEC was engineered specifically to keep that overhead under about 2 ns — vanishingly small next to a typical software round trip, but not free.</p>
+
+    <div class="box rule"><span class="box-title">📏 Copper reach classes (OIF CEI-224G)</span>
+      <ul>
+        <li><b>Die-to-die:</b> ~50 mm — inside a package or across an interposer.</li>
+        <li><b>Chip-to-module:</b> ~200 mm — board-level, e.g. to a pluggable optical module.</li>
+        <li><b>Backplane / cable:</b> ~1 m — connector-heavy, most loss-constrained copper class.</li>
+        <li><b>Rack-to-rack:</b> ~10 m — typically active copper or optics.</li>
+      </ul>
+      Notice that copper reach at 224G is shorter than it was at 112G (backplane reach roughly halved from ~2 m) — every doubling of baud rate eats into how far copper can go before loss (page 8) closes the eye, pushing the industry toward co-packaged optics for the longest reaches.</p></div>
+
+    <p>Beyond 224G, the roadmap studies <b>PAM6/PAM8</b> for 448G-class rates (more levels per symbol, same baud-rate ceiling, but an even steeper SNR penalty than PAM4 already pays) and <b>co-packaged optics (CPO)</b> — moving the electrical-to-optical conversion right next to the switch/GPU die to avoid long lossy copper runs entirely.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      Confirm the UI quoted for 224G PAM4. Bit rate 224 Gbps, PAM4 carries 2 bits/symbol, so baud rate $=224/2=112$ GBd. Unit interval $UI=1/(112\times10^9)=8.93\times10^{-12}\,\text{s}=8.93$ ps — matching the table. Nyquist frequency (half the baud rate) is $56$ GHz: everything in the channel above 56 GHz is irrelevant to first order, but everything below it — loss, via stubs, reflections — must be budgeted with almost no margin left over, since 8.93 ps is barely more than the time it takes light to cross about 2.7 mm of vacuum.</div>
+
+    <h2>PCIe: the ubiquitous chip-to-chip fabric</h2>
+    <table>
+      <thead><tr><th>Generation</th><th>Rate / lane</th><th>×16 bandwidth</th><th>Modulation / features</th></tr></thead>
+      <tbody>
+        <tr><td>PCIe 5.0</td><td>32 GT/s</td><td>64 GB/s</td><td>NRZ</td></tr>
+        <tr><td>PCIe 6.0</td><td>64 GT/s</td><td>128 GB/s</td><td>PAM4, FLIT mode, FEC+CRC latency &lt;2 ns, L0p power state</td></tr>
+        <tr><td>PCIe 7.0 (ratified 2025)</td><td>128 GT/s</td><td>512 GB/s</td><td>PAM4 + FLIT</td></tr>
+        <tr><td>PCIe 8.0 (draft)</td><td>~256 GT/s</td><td>~1 TB/s</td><td>PAM4 + FLIT (targeted)</td></tr>
+      </tbody>
+    </table>
+    <p>PCIe 6.0 introduced <b>FLIT mode</b>: instead of variable-length packets with per-packet framing overhead, the link moves fixed-size FLow control unITs that carry their own forward-error-correction and CRC, keeping added latency under about 2 ns despite the much higher raw bit-error rate that PAM4 brings. The <b>L0p</b> power state lets part of a ×16 link power down while the rest stays active — a PI-relevant feature, since partial-width operation changes the load current profile the PDN must service.</p>
+
+    <p>Notice the generational cadence: PCIe roughly doubles per-lane rate every generation (16 → 32 → 64 → 128 GT/s across 4.0 → 5.0 → 6.0 → 7.0), which is exactly the SerDes ladder above wearing a PCIe-specific label. Below 6.0, PCIe stayed NRZ because doubling the baud rate was still cheaper than paying PAM4's SNR penalty; once the required baud rate for NRZ would have pushed Nyquist uncomfortably close to what copper channels and connectors could carry with acceptable loss, PCIe made the same jump to PAM4 that Ethernet SerDes had already made at 56G. This is a useful interview pattern to recognize: <em>every</em> serial standard eventually hits the same wall (loss vs. bandwidth) and reaches for the same tool (PAM4 + FEC) to get past it.</p>
+
+    <h2>DDR / LPDDR: the parallel-bus survivor</h2>
+    <p>Unlike SerDes links, DRAM interfaces are still wide, parallel, source-synchronous buses — but they've absorbed serial-link tricks to keep scaling. <b>DDR5</b> moved to a <b>fly-by</b> topology (address/command/clock daisy-chains past each DRAM in turn, rather than a star), requires per-bit write-leveling and deskew training, and moved the power-management IC onto the DIMM itself (on-DIMM PMIC) so the module regulates its own rail instead of relying on the motherboard VRM alone. DRAM receivers now include a DFE to cancel post-cursor ISI, exactly like a SerDes Rx. <b>LPDDR5X</b> pushes to <b>9.6 Gbps/pin</b> for mobile and edge accelerators. The next step, <b>DDR6</b>, targets <b>8,800 → 17,600 MT/s</b>, splits each DIMM into four independent 24-bit sub-channels (finer-grained access, independent per-sub-channel calibration), tightens on-die termination and pre-emphasis, and drops core voltage toward <b>~1.1 V</b> — tightening both timing margins and the PDN ripple budget simultaneously.</p>
+
+    <h2>HBM: the memory bus that lives inside the package</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea</span>
+      High-Bandwidth Memory abandons the DIMM entirely: DRAM dies are stacked with through-silicon vias and placed on the same interposer as the GPU die, connected by an enormous, extremely short, extremely wide parallel bus. Doubling that bus's per-pin rate (as each HBM generation does) doubles both the SI challenge (more, faster, more tightly-coupled parallel lines) and the PI challenge (twice the switching current density in the same tiny area).</div>
+    <table>
+      <thead><tr><th></th><th>HBM3E</th><th>HBM4</th></tr></thead>
+      <tbody>
+        <tr><td>Rate per pin</td><td>9.2–12.4 Gbps</td><td>6.4–12.8 Gbps</td></tr>
+        <tr><td>Bus width</td><td>1024-bit</td><td><b>2048-bit</b></td></tr>
+        <tr><td>Channels</td><td>16</td><td>32</td></tr>
+        <tr><td>Bandwidth / stack</td><td>up to 1.33 TB/s</td><td>&gt;2.0 TB/s (to ~3.3 TB/s)</td></tr>
+        <tr><td>Core voltage</td><td>~1.1 V</td><td>~1.05 V</td></tr>
+      </tbody>
+    </table>
+    <p>HBM4 doubles the I/O count rather than only pushing per-pin rate much higher — a deliberate SI/PI trade: doubling width at a moderate per-pin rate is often easier to route and equalize than doubling rate on the same width, but it demands twice the simultaneous-switching current and package routing density. Nvidia's Blackwell-class parts specify a dedicated, extremely quiet HBM supply with a <b>VDDQ ripple target under 5 mV</b> — a PDN spec that would have been unthinkable on a general logic rail a decade ago, and a direct consequence of how sensitive a 2048-wide bus's timing margin is to rail noise (recall the 10–100 ps/mV jitter sensitivity from page 11).</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example</span>
+      Sanity-check HBM4's headline bandwidth. Per-pin rate up to 12.8 Gbps, bus width 2048 bits: total bit rate $=12.8\times10^9\times2048=2.62\times10^{13}$ bits/s. Divide by 8 to get bytes: $3.28\times10^{12}$ B/s $\approx 3.3$ TB/s per stack — exactly the upper end of the quoted range. Multiply by a handful of HBM stacks around a single GPU die (a B200-class part typically carries several) and the aggregate memory bandwidth reaches many tens of terabytes per second, all crossing a supply rail that must stay within a few millivolts of its setpoint the entire time.</div>
+
+    <p>Every doubling of bus width also doubles the number of simultaneously switching output drivers, and therefore roughly doubles the peak $di/dt$ the local PDN sees at the moment a memory burst starts or stops — which is precisely why HBM's dedicated rail gets its own decoupling strategy (dense on-package/on-interposer capacitance, short loop inductance) rather than sharing headroom with the GPU core rail.</p>
+
+    <h2>UCIe, chiplets, and co-packaged optics</h2>
+    <p>As GPUs and accelerators fragment into multiple chiplets on one package (logic die, I/O die, HBM stacks, sometimes multiple compute dies), the die-to-die links between those chiplets need their own standard: <b>UCIe</b> (Universal Chiplet Interconnect Express) defines low-swing, short-reach, extremely dense die-to-die signaling with its own dedicated low-noise rails — essentially SerDes principles shrunk to millimeter distances and package-level power budgets. Because the reach is so short (page 14's own "die-to-die ~50 mm" reach class), UCIe links can spend much less energy per bit than a board-level SerDes link would need for the same rate — but they still ride on the same package power delivery hierarchy as everything else on the die (page 20), so a UCIe link's rail noise is just as real a SI/PI co-design problem as any board-level channel.</p>
+    <p>Nvidia's <b>NVLink</b> already runs at 200+ Gb/s per link and is exactly this kind of multi-die fabric, scaled from on-package chiplet distances all the way out to full rack scale (NVLink switches connecting dozens of GPUs); a modern Nvidia GPU is itself a multi-chiplet package built around one or more compute dies plus several HBM stacks, all riding the same interposer and package hierarchy from page 13. Looking toward 2026, UCIe and co-packaged optics are converging — pairing an electrical die-to-die fabric with an adjacent optical engine to extend the same chiplet philosophy off-package without paying copper's reach penalty, so that a rack of GPUs can behave, electrically, more like one enormous chiplet package than like a room full of separately cabled boxes.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception</span>
+      "Faster standards are only a signal-integrity problem." Every generational jump — 224G SerDes, HBM4, PCIe 7 — simultaneously tightens the <em>eye</em> budget (SI) and the <em>rail-noise</em> budget (PI): higher data rates mean smaller UIs (less timing margin to spend on jitter from any source, including the rail) and denser switching (more di/dt for the PDN to absorb). Modern high-speed links are inherently SI/PI co-design problems, which is exactly why PI engineers on cutting-edge GPU/accelerator programs need fluency in both halves of this course.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Standards explorer: the speed/modulation map <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="360"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2 ============ -->
+    <h2>UI & Nyquist calculator</h2>
+    <p>PAM4 exists for exactly one reason: it halves the baud rate (and therefore the Nyquist frequency) needed to carry a given bit rate, at the cost of SNR (page 12). Play with the calculator below to see why.</p>
+    <div class="demo">
+      <div class="demo-head">Unit interval & Nyquist frequency <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ================= Demo 1: standards explorer ================= */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls = document.getElementById("demo1-controls");
+    const out = document.getElementById("demo1-readout");
+
+    const STANDARDS = [
+      { name: "10G NRZ Ethernet", rate: 10, mod: "NRZ", fec: "none/RS", ui: 100, reach: "backplane/cable", volt: "n/a", note: "Legacy SerDes baseline." },
+      { name: "25G NRZ", rate: 25, mod: "NRZ", fec: "RS-FEC", ui: 40, reach: "backplane/cable", volt: "n/a", note: "Common data-center NRZ rate." },
+      { name: "56G PAM4", rate: 56, mod: "PAM4", fec: "RS-FEC", ui: 35.7, reach: "backplane/cable", volt: "n/a", note: "First mainstream PAM4 generation." },
+      { name: "112G PAM4", rate: 112, mod: "PAM4", fec: "KP4 RS-FEC", ui: 17.9, reach: "backplane ~2 m", volt: "n/a", note: "Current-gen SerDes; 28 GHz Nyquist." },
+      { name: "224G PAM4", rate: 224, mod: "PAM4", fec: "KP4 + outer FEC", ui: 8.93, reach: "backplane ~1 m", volt: "n/a", note: "Latest gen; 56 GHz Nyquist; UCIe/CPO era." },
+      { name: "PCIe 6.0 ×1", rate: 64, mod: "PAM4", fec: "FLIT FEC/CRC", ui: 15.6, reach: "board/backplane", volt: "n/a", note: "128 GB/s over ×16; FLIT mode, L0p." },
+      { name: "PCIe 7.0 ×1", rate: 128, mod: "PAM4", fec: "FLIT FEC/CRC", ui: 7.8, reach: "board/backplane", volt: "n/a", note: "512 GB/s over ×16; ratified 2025." },
+      { name: "DDR5 (per pin)", rate: 6.4, mod: "NRZ (fly-by)", fec: "none (DFE)", ui: 156, reach: "on-board fly-by", volt: "1.1 V", note: "On-DIMM PMIC; write-leveling training." },
+      { name: "LPDDR5X (per pin)", rate: 9.6, mod: "NRZ", fec: "none", ui: 104, reach: "package/board", volt: "~1.05 V", note: "Mobile/edge accelerator memory." },
+      { name: "HBM3E (per pin)", rate: 12.4, mod: "NRZ, 1024-wide", fec: "none", ui: 80.6, reach: "on-interposer", volt: "~1.1 V", note: "16 channels, up to 1.33 TB/s/stack." },
+      { name: "HBM4 (per pin)", rate: 12.8, mod: "NRZ, 2048-wide", fec: "none", ui: 78.1, reach: "on-interposer", volt: "~1.05 V", note: "32 channels, >2.0 TB/s/stack." },
+      { name: "NVLink (per lane)", rate: 200, mod: "PAM4-class", fec: "FEC", ui: 10, reach: "board/package", volt: "n/a", note: "Multi-die/rack GPU fabric." }
+    ];
+
+    const sel = makeCtrl(ctrls, { label: "Select interface", min: 0, max: STANDARDS.length - 1, step: 1, value: 3, fmt: v => STANDARDS[Math.round(v)].name });
+
+    function draw() {
+      const idx = Math.round(sel.get());
+      const s = STANDARDS[idx];
+      const p = new Plot(canvas, { xmin: 1, xmax: 300, ymin: -0.5, ymax: 1.5, xlog: true, xlabel: "data rate per lane/pin (Gbps, log)", ylabel: "modulation (0=NRZ, 1=PAM4)" });
+      p.clear(); p.grid([{ v: 1, s: "1" }, { v: 10, s: "10" }, { v: 100, s: "100" }, { v: 224, s: "224" }], [{ v: 0, s: "NRZ" }, { v: 1, s: "PAM4" }]);
+
+      for (let i = 0; i < STANDARDS.length; i++) {
+        const st = STANDARDS[i];
+        const y = /PAM4/.test(st.mod) ? 1 : 0;
+        const g = canvas.getContext("2d");
+        const isSel = i === idx;
+        g.save();
+        g.fillStyle = isSel ? "#ffd54f" : "#4fc3f7";
+        g.beginPath();
+        // reuse Plot's private transforms via a tiny local helper
+        const px = p._tx(st.rate), py = p._ty(y + (i % 3 - 1) * 0.06);
+        g.arc(px, py, isSel ? 7 : 4, 0, 2 * Math.PI);
+        g.fill();
+        g.restore();
+      }
+
+      out.innerHTML = `<b>${s.name}</b> — rate ${eng(s.rate * 1e9, "b/s", 3)}, modulation ${s.mod}, FEC: ${s.fec}, UI ≈ ${s.ui} ps, reach: ${s.reach}, rail: ${s.volt}. <br><span style="color:var(--text-dim)">${s.note}</span>`;
+    }
+    sel.onInput(draw); draw();
+  })();
+
+  /* ================= Demo 2: UI & Nyquist calculator ================= */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls = document.getElementById("demo2-controls");
+    const out = document.getElementById("demo2-readout");
+
+    const rate = makeCtrl(ctrls, { label: "Data rate", min: 1, max: 256, step: 1, value: 112, unit: "Gbps" });
+    const modu = makeCtrl(ctrls, { label: "Modulation", min: 0, max: 1, step: 1, value: 1, fmt: v => v < 0.5 ? "NRZ" : "PAM4" });
+
+    const PRESETS = [
+      { name: "25G NRZ", rate: 25, mod: 0 },
+      { name: "56G PAM4", rate: 56, mod: 1 },
+      { name: "112G PAM4", rate: 112, mod: 1 },
+      { name: "224G PAM4", rate: 224, mod: 1 }
+    ];
+
+    function draw() {
+      const R = rate.get(), isPam4 = modu.get() > 0.5;
+      const baud = isPam4 ? R / 2 : R;
+      const ui = 1 / (baud * 1e9) * 1e12; // ps
+      const nyq = baud / 2; // GHz
+
+      const bars = PRESETS.map(p => ({ name: p.name, ui: (1 / ((p.mod ? p.rate / 2 : p.rate) * 1e9)) * 1e12 }));
+      bars.push({ name: "current", ui });
+
+      const maxUI = Math.max(...bars.map(b => b.ui)) * 1.15;
+      const p = new Plot(canvas, { xmin: 0, xmax: bars.length, ymin: 0, ymax: maxUI, xlabel: "", ylabel: "UI (ps)" });
+      p.clear(); p.grid([], undefined);
+      const g = canvas.getContext("2d");
+      const barW = (p.W - p.o.pad.l - p.o.pad.r) / bars.length * 0.6;
+      bars.forEach((b, i) => {
+        const cx = p._tx(i + 0.5);
+        const y0 = p._ty(0), y1 = p._ty(b.ui);
+        g.fillStyle = b.name === "current" ? "#ffd54f" : "#4fc3f7";
+        g.fillRect(cx - barW / 2, y1, barW, y0 - y1);
+        g.fillStyle = "#dce3f0"; g.font = "10px system-ui"; g.textAlign = "center";
+        g.fillText(b.name, cx, y0 + 12);
+      });
+
+      out.innerHTML = `Baud rate: <b>${baud.toFixed(1)} GBd</b> &nbsp; UI: <b>${ui.toFixed(2)} ps</b> &nbsp; Nyquist: <b>${nyq.toFixed(1)} GHz</b>` +
+        (isPam4 ? ` &nbsp; <span style="color:var(--text-dim)">(PAM4 halves baud/Nyquist vs NRZ at the same bit rate)</span>` : "");
+    }
+    rate.onInput(draw); modu.onInput(draw); draw();
+  })();
+
+  /* ================= Quiz (spec: 7 questions) ================= */
+  renderQuiz("quiz1", [
+    { q: "224G PAM4's baud rate is:", num: 112, tol: 5, unit: "GBd",
+      why: "PAM4 carries 2 bits/symbol, so 224 Gbps needs only 112 GBd (half the baud rate of the equivalent NRZ)." },
+    { q: "PCIe 6.0's modulation and framing are:", opts: ["NRZ with variable packets", "PAM4 with FLIT mode and built-in FEC/CRC", "PAM8 with no FEC", "NRZ with FLIT mode"], a: 1,
+      why: "PCIe 6.0 moved to PAM4 and FLIT (fixed-size, FEC/CRC-protected) framing to add well under 2 ns latency despite PAM4's higher raw BER." },
+    { q: "HBM4's bus width per stack is:", num: 2048, tol: 0, unit: "bits",
+      why: "HBM4 doubles HBM3E's 1024-bit width to 2048 bits across 32 channels." },
+    { q: "DDR5's data topology is:", opts: ["Star", "Fly-by", "Ring", "Point-to-point only"], a: 1,
+      why: "DDR5 uses a fly-by daisy-chain topology for address/command/clock, requiring per-bit write-leveling and deskew training." },
+    { q: "Nvidia's Blackwell-class HBM VDDQ ripple target is approximately:", num: 5, tol: 1, unit: "mV",
+      why: "A dedicated, very quiet HBM supply targets under 5 mV of ripple — tight because HBM's wide, fast bus is highly rail-noise sensitive." },
+    { q: "UCIe standardizes:", opts: ["Optical long-haul links", "Die-to-die chiplet interconnect", "DRAM refresh timing", "VRM control loops"], a: 1,
+      why: "UCIe (Universal Chiplet Interconnect Express) defines low-swing, short-reach signaling between chiplets on the same package." },
+    { q: "112G PAM4's Nyquist frequency is:", num: 28, tol: 2, unit: "GHz",
+      why: "Baud rate 56 GBd → Nyquist = baud/2 = 28 GHz." }
+  ], "Modern standards quick check");
+});
+</script>
+</body>
+</html>

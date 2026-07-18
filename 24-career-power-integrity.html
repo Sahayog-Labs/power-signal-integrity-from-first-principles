@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career: The Power-Integrity Engineer Role — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="24-career-power-integrity.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part VI · Frontier &amp; Career</span>
+    <h1>24. Career: The Power-Integrity Engineer Role</h1>
+    <p class="subtitle">By the end of this page you know exactly what a power-integrity job posting at a leading AI-hardware company asks for, have a page-by-page study map from this course onto every interview theme, have rehearsed the canonical questions, and know what a PI engineer's portfolio and day-to-day actually look like.</p>
+
+    <h2>What the role actually is</h2>
+    <p>Strip away the job-posting language and a power-integrity engineer on a cutting-edge GPU or accelerator program does five concrete things, over and over, across every chip program: define the PDN specification for every rail on the GPU, HBM stack, and high-speed SerDes; design the physical delivery structures — bump maps, ball maps, via structures, and the decoupling-capacitor strategy that realizes that spec; run PI extraction and full chip-package-board co-simulation to predict whether the design meets spec before silicon exists; validate the real board in the lab with a VNA, an oscilloscope, and a PDN analyzer, and correlate the measurement back to the simulation model (page 22); and debug field/bring-up issues — rail noise, jitter-induced bit errors, unexpected resets, margin loss — that trace back to the power delivery network. At rack scale, that last item now extends to power distribution across dozens of GPUs pulling correlated current (page 23). The same skill set, described in slightly different words, shows up across the major GPU, CPU, and accelerator vendors as "chip-package SI/PI" with post-silicon bring-up and model correlation against HBM/D2D/SerDes/PCIe interfaces — this is an industry-wide role, not tied to any single employer.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key requirements, distilled</span>
+      <strong>Degree:</strong> BS in Electrical Engineering is the standard floor; an MS or PhD is preferred (and often expected) for senior/staff-level positions. <strong>Tools:</strong> Ansys (SIwave, HFSS, RedHawk-SC), Cadence (Sigrity, Clarity, Voltus), Keysight (ADS, PIPro) — plus Python and/or MATLAB for scripting extraction, post-processing, and automation. <strong>Domain skills:</strong> target-impedance design, decoupling-capacitor optimization, DC IR-drop and dynamic-droop analysis, chip-package-board co-simulation, S-parameter/SPICE/IBIS modeling, 2.5D/3D packaging and HBM integration, and lab measurement/correlation. <strong>Interfaces you're expected to speak fluently about:</strong> HBM3E/HBM4, 112G/224G SerDes, PCIe Gen 5/6/7, UCIe/die-to-die, and NVLink.</div>
+
+    <h2>Skills matrix — what "job-ready" looks like</h2>
+    <p>Use this table as a checklist. "Working knowledge" means you can explain the concept and do a back-of-envelope calculation; "hands-on" means you could actually run the tool or measurement given access to it.</p>
+    <table class="spec-table">
+      <thead><tr><th>Skill area</th><th>Working knowledge</th><th>Hands-on target</th></tr></thead>
+      <tbody>
+        <tr><td>Target impedance &amp; decoupling design</td><td>Derive $Z_{target}=\Delta V/I_{transient}$; explain ESR/ESL/SRF and why multiple cap values are used</td><td>Build a decap BOM that keeps a modeled $|Z(f)|$ under a target mask</td></tr>
+        <tr><td>Anti-resonance &amp; damping</td><td>Explain why paralleled caps create an impedance peak and how ESR/spacing fixes it</td><td>Diagnose a peaked $|Z(f)|$ curve and propose a fix</td></tr>
+        <tr><td>IR drop &amp; droop hierarchy</td><td>Static vs dynamic; 1st/2nd/3rd droop time scales and which element services each</td><td>Build a simple RLC-ladder droop model and read off which stage dominates</td></tr>
+        <tr><td>VRM &amp; multiphase</td><td>Buck topology, loop bandwidth, load-line/AVP rationale</td><td>Interpret a transient load-step response and estimate loop BW</td></tr>
+        <tr><td>Chip-package-board co-sim</td><td>Why siloed per-domain analysis misses package-dominated mid-frequency resonances</td><td>Stitch a chip model, a package S-parameter block, and a board model into one PDN view</td></tr>
+        <tr><td>Measurement &amp; correlation</td><td>2-port shunt-through, ground-loop fix, power-rail-probe basics</td><td>Convert a measured $S_{21}$ trace to $|Z(f)|$ and compare it to a sim curve</td></tr>
+        <tr><td>SI fundamentals</td><td>Reflection coefficient, S-parameters, differential signaling, eye/jitter basics</td><td>Compute $\Gamma$ and return loss for a given mismatch; read an eye diagram</td></tr>
+        <tr><td>Scripting</td><td>Comfortable reading/writing Python or MATLAB for numeric post-processing</td><td>Write an impedance solver or S-parameter cascade script from scratch</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Preparation map — course page → interview theme</h2>
+    <div class="box rule"><span class="box-title">📏 Where to go back and review</span>
+      <table class="spec-table">
+        <thead><tr><th>Interview theme</th><th>Course page(s)</th></tr></thead>
+        <tbody>
+          <tr><td>Decoupling fundamentals (ESR/ESL/SRF, why multiple values)</td><td>16</td></tr>
+          <tr><td>Target impedance derivation and calculation</td><td>15</td></tr>
+          <tr><td>Anti-resonance mechanism and damping</td><td>16, 17</td></tr>
+          <tr><td>IR drop vs. dynamic droop</td><td>18</td></tr>
+          <tr><td>Droop hierarchy (1st/2nd/3rd) and its physical mapping</td><td>18, 20</td></tr>
+          <tr><td>VRM, multiphase, loop bandwidth, load-line/AVP</td><td>19</td></tr>
+          <tr><td>PDN modeling end-to-end</td><td>15–17</td></tr>
+          <tr><td>Measurement (2-port shunt-through, ground loop)</td><td>22</td></tr>
+          <tr><td>SI/PI coupling (rail noise → SerDes jitter)</td><td>11</td></tr>
+          <tr><td>Full system PDN design scenario</td><td>15–20</td></tr>
+          <tr><td>Sandler advanced critique (flat vs. peaked, rogue waves)</td><td>15</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Tool checklist</h2>
+    <p>You are not expected to be an expert in every tool below on day one, but you should be able to name the right one for a given job and describe roughly what it does — this is one of the most reliably-asked interview categories.</p>
+    <table class="spec-table">
+      <thead><tr><th>Job</th><th>Tool(s) to name</th></tr></thead>
+      <tbody>
+        <tr><td>Chip/SoC static &amp; dynamic IR-drop signoff</td><td>Ansys RedHawk-SC, Cadence Voltus</td></tr>
+        <tr><td>Package/board frequency-domain PDN impedance &amp; S-params</td><td>Ansys SIwave, Cadence Sigrity PowerSI, Keysight ADS PIPro</td></tr>
+        <tr><td>Board DC IR-drop / electro-thermal</td><td>Cadence Sigrity PowerDC, SIwave DC-IR</td></tr>
+        <tr><td>Full-wave 3D EM (connectors, vias, packages)</td><td>Ansys HFSS, Cadence Clarity 3D</td></tr>
+        <tr><td>SI channel/eye simulation</td><td>Cadence Sigrity SystemSI, Keysight ADS, Siemens HyperLynx</td></tr>
+        <tr><td>Stackup / controlled-impedance field solving</td><td>Polar Si9000e</td></tr>
+        <tr><td>Bench measurement</td><td>Keysight E5061B ENA / Omicron Bode 100 VNA, Picotest probes/isolators, scope with power-rail probes</td></tr>
+        <tr><td>Scripting/automation</td><td>Python, MATLAB</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Interview question bank</h2>
+    <p>Nearly every PI/SI interview draws from the same well of questions. Knowing the exact numbers cold — not just the concept — is what separates a strong answer from a vague one.</p>
+    <p><strong>PI questions:</strong> "Derive $Z_{target}$ from first principles." "Why do PDNs use multiple capacitor values, and what's the downside of doing that carelessly?" "You find a 350 MHz anti-resonance peak that exceeds your target impedance — how do you fix it?" "Name the 1st/2nd/3rd droop and the PDN element that services each." "Why do modern VRMs use load-line/AVP instead of flat regulation?" "How would you measure a sub-milliohm PDN in the lab?" "Walk me through how rail noise turns into SerDes jitter."</p>
+    <p><strong>SI questions:</strong> "Why is 50 Ω the standard characteristic impedance?" "Compute the reflection coefficient and return loss for a given mismatch." "What closes an eye diagram, and how do you tell the causes apart?" "How do you mitigate crosstalk on a dense bus?" "What causes via-stub resonance, and how does backdrilling fix it?" "How do you choose a termination scheme for a given topology?" "Describe the pre-layout vs. post-layout SI simulation flow."</p>
+
+    <div class="box worked"><span class="box-title">✏️ Structured-answer template</span>
+      Every strong PI/SI interview answer follows the same five-beat shape: <strong>(1) define the term</strong> precisely, <strong>(2) state the governing equation</strong>, <strong>(3) plug in a real number</strong> (use the Nvidia GPU numbers from this course if the interviewer doesn't supply their own), <strong>(4) state the design implication</strong> ("...which is why we do X"), and <strong>(5) name a tool or measurement</strong> that would confirm it in practice. For example: "Target impedance (1) is the maximum PDN impedance that keeps ripple within spec, $Z_{target}=\Delta V/I_{transient}$ (2). For a 0.8 V rail with 5% ripple and a 400 A transient step, that's $(0.05\times0.8)/400 = 0.1\ \text{mΩ}$ (3) — so every decoupling stage from on-die to board bulk caps has to keep the impedance flat under that ceiling out to the relevant bandwidth (4), which I'd verify with a SIwave/PowerSI frequency sweep and confirm on the bench with 2-port shunt-through (5)."</div>
+
+    <h2>Day-to-day and building a portfolio</h2>
+    <div class="box key"><span class="box-title">🔑 What the job actually looks like week to week</span>
+      Pre-layout rail planning and target-impedance budgeting; running extraction and simulation (often iterating a decoupling-capacitor BOM against a target mask); chip-package-board co-simulation as the design matures; lab correlation once boards exist; and constant cross-functional coordination with package designers, PCB layout, and the ASIC/SerDes teams whose rails you're servicing. Very little of the job is done in isolation — most of it is making sure three or four different teams' assumptions about the PDN actually agree with each other and with measured hardware.</div>
+    <p>Because so much of the role is demonstrable rather than purely theoretical, a small portfolio goes a long way in an interview: (1) a worked PDN design — start from a target impedance, select a decoupling-cap stack, plot the resulting impedance profile, and show a step-load droop check against it; (2) a measurement-correlation writeup — even a simple bench 2-port shunt-through measurement against a hand-built RLC model, showing where they agreed and where you had to tune the model; and (3) a couple of small Python scripts — an impedance solver (R/L/C combination and sweep, exactly like this course's demos) and an S-parameter cascade tool. Every interactive demo in this course is a seed for exactly this kind of portfolio piece — you already have working code for most of it.</p>
+
+    <div class="box rule"><span class="box-title">📏 You've built the whole ladder</span>
+      Foundations (charge, phasors, resonance, Fourier) → the interconnect (transmission lines, reflections, loss, crosstalk, S-parameters) → high-speed links (eyes, equalization, packaging, standards) → the PI core (target impedance, decoupling, planes, droop, VRMs, chip-package-board) → tools and measurement → the 2026 frontier. That's the complete stack a cutting-edge PI interview probes. The Interview Gauntlet (page 25) is your final closed-book rehearsal — treat it like the real thing.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Interview-theme → course-page map <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="200"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Step through each theme and self-assess: could you give the governing equation and a one-line ideal answer cold, right now, before reading it?</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Rapid numerical drill <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="220"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Pick a problem, work it in your head or on paper, then flip "reveal" to check yourself. Time yourself — under 30 seconds per problem is a good interview-readiness bar.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  function renderMathIn(el) {
+    if (window.renderMathInElement) {
+      window.renderMathInElement(el, {
+        delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }],
+        throwOnError: false
+      });
+    }
+  }
+
+  /* ---------- Demo 1: interview-theme -> course-page map ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const THEMES = [
+      {name:"Decoupling fundamentals", page:16, eq:"$SRF = \\dfrac{1}{2\\pi\\sqrt{LC}}$",
+       answer:"Each cap is series R–L–C; below SRF it's capacitive, above it's inductive — stagger cap values to cover DC through your bandwidth, but not too many disparate values or you invite anti-resonance."},
+      {name:"Target impedance", page:15, eq:"$Z_{target} = \\dfrac{\\Delta V}{I_{transient}}$",
+       answer:"Divide the allowed ripple voltage by the worst-case transient current step — that's the ceiling for |Z(f)| across the frequency band of interest."},
+      {name:"Anti-resonance", page:17, eq:"$Z_{peak} \\text{ at } f \\text{ between the two caps' SRFs}$",
+       answer:"Paralleling caps of very different SRF creates a parallel-LC impedance peak between them; damp with ESR or use more same-value caps instead of widely spaced values."},
+      {name:"IR drop vs. dynamic droop", page:18, eq:"$V_{IR}=IR \\quad\\text{vs}\\quad V_{droop}\\approx L\\frac{di}{dt}+IR$",
+       answer:"IR drop is the steady-state Ohm's-law drop (budget under ~3% of the rail); dynamic droop is the transient L·di/dt response captured by the full impedance profile."},
+      {name:"Droop hierarchy", page:18, eq:"\\text{1st: 100 MHz–GHz, 2nd: 1–50 MHz, 3rd: sub-MHz}",
+       answer:"1st droop is serviced by on-die decap, 2nd by package inductance/caps, 3rd by board bulk caps plus the VRM control loop."},
+      {name:"VRM / multiphase / AVP", page:19, eq:"f_{crossover}\\approx \\text{tens–hundreds of kHz}",
+       answer:"Multiphase interleaving splits current and improves transient response; AVP deliberately droops the rail with load current to center it in the allowed window."},
+      {name:"PDN modeling", page:16, eq:"|Z(f)| \\text{ vs. } Z_{target}\\text{ mask}",
+       answer:"Build an R-L-C ladder per stage (die, package, board), validate flatness against the target mask, iterate the decap BOM until it holds."},
+      {name:"Measurement (2-port, ground loop)", page:22, eq:"Z=\\dfrac{Z_0}{2}\\cdot\\dfrac{S_{21}}{1-S_{21}}",
+       answer:"2-port shunt-through with a common-mode isolator is required for sub-milliohm PDN; a 1-port VNA or DMM simply can't resolve it."},
+      {name:"SI/PI coupling (rail → jitter)", page:11, eq:"\\text{sensitivity} \\approx 10\\text{–}100\\ \\text{ps/mV}",
+       answer:"Rail noise couples into timing margin through the SerDes; a few mV of ripple can eat tens of ps of eye margin."},
+      {name:"System PDN scenario", page:20, eq:"\\text{chip} \\to \\text{package} \\to \\text{board, co-simulated}",
+       answer:"Walk it end to end: define Z_target, build the decap stack, check for anti-resonance, verify the droop hierarchy, confirm VRM loop bandwidth, then co-simulate chip-package-board together."},
+      {name:"Sandler advanced critique", page:15, eq:"\\text{flat} + \\text{resistive} + \\text{non-peaking}",
+       answer:"A flat Z_target mask is necessary but not sufficient — check step-load time-domain response directly and watch for rogue-wave buildup from repetitive steps landing on an anti-resonance frequency."}
+    ];
+
+    const idx = makeCtrl(ctrls, {label:"Interview theme", min:0, max:THEMES.length-1, step:1, value:0,
+                  fmt: v => THEMES[Math.round(v)].name});
+
+    function draw() {
+      const t = THEMES[Math.round(idx.get())];
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 600, h = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 300));
+      const bw = Math.round(w*dpr), bh = Math.round(h*dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = h+"px"; }
+      g.setTransform(dpr,0,0,dpr,0,0);
+      g.clearRect(0,0,w,h);
+      g.fillStyle = "#141b2c"; g.fillRect(0,0,w,h);
+      g.fillStyle = "#4fc3f7"; g.font = "bold 18px system-ui"; g.fillText(t.name + " — review page " + t.page, 16, 30);
+      g.strokeStyle = "#3b4a6b"; g.beginPath(); g.moveTo(16,42); g.lineTo(w-16,42); g.stroke();
+
+      out.innerHTML = `<div style="margin-bottom:6px"><b>Equation:</b> ${t.eq}</div><div><b>Ideal one-liner:</b> ${t.answer}</div>`;
+      renderMathIn(out);
+    }
+    idx.onInput(draw); draw();
+  })();
+
+  /* ---------- Demo 2: rapid numerical drill ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const PROBLEMS = [
+      {name:"Target impedance", prompt:"0.8 V rail, 5% allowed ripple, 400 A transient step. Find Z_target.",
+       solution:"$Z_{target}=\\dfrac{0.05\\times0.8}{400}=\\dfrac{0.04}{400}=1\\times10^{-4}\\ \\Omega = 0.1\\ \\text{mΩ}$"},
+      {name:"Droop (L·di/dt)", prompt:"Shared return L = 2 nH, di/dt = 40 mA / 0.5 ns. Find the induced voltage.",
+       solution:"$V=L\\dfrac{di}{dt}=2\\times10^{-9}\\times\\dfrac{0.04}{0.5\\times10^{-9}}=2\\times10^{-9}\\times8\\times10^{7}=0.16\\ \\text{V} = 160\\ \\text{mV}$"},
+      {name:"IR drop & I²R", prompt:"1,000 A through a 200 µΩ PDN section. Find the IR drop and the I²R power loss.",
+       solution:"$IR=1000\\times200\\times10^{-6}=0.2\\ \\text{V}=200\\ \\text{mV}\\quad$ and $\\quad I^2R=1000^2\\times200\\times10^{-6}=200\\ \\text{W}$"},
+      {name:"Reflection coefficient", prompt:"Z0 = 50 Ω line drives a 100 Ω load. Find Γ and the return loss.",
+       solution:"$\\Gamma=\\dfrac{100-50}{100+50}=0.333\\quad RL=-20\\log_{10}(0.333)\\approx9.5\\ \\text{dB}$"},
+      {name:"Via-stub resonance", prompt:"A 100 mil (0.1 in) unbackdrilled via stub in FR4 (v ≈ 6 in/ns). Find its quarter-wave resonance.",
+       solution:"$f_{res}=\\dfrac{v}{4\\ell}=\\dfrac{6\\ \\text{in/ns}}{4\\times0.1\\ \\text{in}}=15\\ \\text{GHz}$ — backdrilling removes the stub to push this resonance out of band."},
+      {name:"di/dt magnitude", prompt:"A 10 A current step happens in 50 ps. Find di/dt.",
+       solution:"$\\dfrac{di}{dt}=\\dfrac{10\\ \\text{A}}{50\\times10^{-12}\\ \\text{s}}=2\\times10^{11}\\ \\text{A/s}$"},
+      {name:"Self-resonant frequency", prompt:"A decoupling cap has L = 1 nH (mounting) and C = 100 nF. Find its SRF.",
+       solution:"$f_0=\\dfrac{1}{2\\pi\\sqrt{LC}}=\\dfrac{1}{2\\pi\\sqrt{10^{-9}\\times10^{-7}}}\\approx15.9\\ \\text{MHz}$"},
+      {name:"Measurement dynamic range", prompt:"What dynamic range does 2-port shunt-through PDN measurement provide, roughly?",
+       solution:"$\\approx108\\ \\text{dB}$ (about 1 mΩ–225 Ω), versus ~66 dB for a 1-port reflection measurement."}
+    ];
+
+    const idx = makeCtrl(ctrls, {label:"Drill", min:0, max:PROBLEMS.length-1, step:1, value:0,
+                  fmt: v => PROBLEMS[Math.round(v)].name});
+    const reveal = makeCtrl(ctrls, {label:"Reveal", min:0, max:1, step:1, value:0,
+                  fmt: v => v ? "Reveal" : "Hide"});
+
+    function draw() {
+      const p = PROBLEMS[Math.round(idx.get())];
+      const showSolution = reveal.get() === 1;
+
+      const g = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 600, h = +(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute("height") || 300));
+      const bw = Math.round(w*dpr), bh = Math.round(h*dpr);
+      if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; canvas.style.height = h+"px"; }
+      g.setTransform(dpr,0,0,dpr,0,0);
+      g.clearRect(0,0,w,h);
+      g.fillStyle = "#141b2c"; g.fillRect(0,0,w,h);
+      g.fillStyle = "#f2b84f"; g.font = "bold 16px system-ui"; g.fillText("Problem " + (Math.round(idx.get())+1) + " / " + PROBLEMS.length + ": " + p.name, 16, 28);
+      g.fillStyle = "#dce3f0"; g.font = "14px system-ui";
+      wrapText(g, p.prompt, 16, 56, w - 32, 20);
+
+      out.innerHTML = showSolution
+        ? `<b>Solution:</b> ${p.solution}`
+        : `<i>Solution hidden — flip Reveal to check your answer.</i>`;
+      renderMathIn(out);
+    }
+
+    function wrapText(g, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(" ");
+      let line = "";
+      for (let n = 0; n < words.length; n++) {
+        const test = line + words[n] + " ";
+        if (g.measureText(test).width > maxWidth && n > 0) {
+          g.fillText(line, x, y); line = words[n] + " "; y += lineHeight;
+        } else line = test;
+      }
+      g.fillText(line, x, y);
+    }
+
+    idx.onInput(draw); reveal.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"What is the minimum degree typically required for a PI engineer role at a leading AI-hardware company?",
+     opts:["Associate's degree", "BS in Electrical Engineering", "MS is mandatory for any level", "No degree required"], a:1,
+     why:"BS EE is the standard floor for PI roles industry-wide; MS/PhD is preferred (often expected) for senior/staff positions."},
+    {q:"Which tool should you name for chip-level static/dynamic IR-drop signoff in an interview?",
+     opts:["Ansys HFSS", "Ansys RedHawk-SC (or Cadence Voltus)", "Polar Si9000e", "Keysight ADS"], a:1,
+     why:"RedHawk-SC (Ansys) and Voltus (Cadence) are the chip/SoC-level static and dynamic IR-drop and electromigration signoff tools, distinct from package/board or full-wave tools."},
+    {q:"What is a typical rail-noise-to-jitter sensitivity range referenced in PI interviews?",
+     opts:["0.01–0.1 ps/mV", "10–100 ps/mV", "10–100 ns/mV", "It's always exactly 1 ps/mV"], a:1,
+     why:"Rail noise couples into SerDes timing margin at roughly 10–100 ps/mV of ripple, with high-precision links as sensitive as ~1 ps/mV — this is the standard SI/PI coupling number to cite."},
+    {q:"You find an anti-resonance peak in a paralleled-capacitor bank exceeding your target impedance. What's a standard first fix?",
+     opts:["Remove all decoupling capacitors", "Add more same-value caps (or add ESR/damping) rather than more disparate values", "Increase the rail voltage", "Ignore it if the peak is above 1 GHz"], a:1,
+     why:"Anti-resonance comes from paralleling caps of very different SRF; damping it with controlled ESR or clustering more same-value caps (instead of widely spaced values) lowers the peak's Q."},
+    {q:"A 0.8 V rail allows 5% ripple and must handle a 400 A transient step. What is Z_target (mΩ)?",
+     num:0.1, tol:0.02, unit:"mΩ",
+     why:"Z_target = ΔV/I_transient = (0.05×0.8 V)/400 A = 0.04 V/400 A = 1×10⁻⁴ Ω = 0.1 mΩ."},
+    {q:"What is the best structured pattern for answering a PI/SI interview question?",
+     opts:["Give only the final number", "Define the term, state the equation, plug in a number, state the design implication, then name a tool/measurement", "Describe your resume instead", "Answer with a question of your own"], a:1,
+     why:"The five-beat structure — define, equation, number, design implication, tool/measurement — reliably demonstrates both conceptual and practical fluency in a single answer."}
+  ], "Career prep — quick check");
+});
+</script>
+</body>
+</html>

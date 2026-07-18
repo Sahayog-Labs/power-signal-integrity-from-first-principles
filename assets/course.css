@@ -1,0 +1,276 @@
+/* ==========================================================================
+   PI/SI Course — shared stylesheet
+   ========================================================================== */
+:root {
+  --bg: #0f1420;
+  --bg-panel: #171e2e;
+  --bg-panel2: #1d2638;
+  --bg-code: #0b0f18;
+  --bg-canvas: #0b0f18;    /* plot canvases stay dark in BOTH themes (instrument-screen look) */
+  --text: #dce3f0;
+  --text-dim: #93a0b8;
+  --accent: #4fc3f7;       /* signal blue */
+  --accent2: #ffb74d;      /* power amber */
+  --good: #66bb6a;
+  --bad: #ef5350;
+  --warn: #ffee58;
+  --border: #2c3850;
+  --link: #7ecbff;
+  --btn-text: #08111e;
+  --deep: #ce93d8;
+  --radius: 10px;
+  --maxw: 940px;
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --mono: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+}
+
+/* ---------------- light theme (cream) ---------------- */
+:root[data-theme="light"] {
+  --bg: #faf6ee;           /* warm cream */
+  --bg-panel: #ffffff;
+  --bg-panel2: #f2ecdf;
+  --bg-code: #f4efe4;      /* code blocks & quiz surfaces: light parchment */
+  --bg-canvas: #0b0f18;    /* plots stay dark on purpose */
+  --text: #2b3242;
+  --text-dim: #5f6878;
+  --accent: #0b74b8;       /* deeper signal blue for contrast on light */
+  --accent2: #b26a00;      /* deeper power amber */
+  --good: #2e7d32;
+  --bad: #c62828;
+  --warn: #8d6e00;
+  --border: #ddd3bd;
+  --link: #0b6bcb;
+  --btn-text: #ffffff;
+  --deep: #7b1fa2;
+}
+:root[data-theme="light"] h1, :root[data-theme="light"] h3 { color: #1a2233; }
+:root[data-theme="light"] .box.deep .box-title,
+:root[data-theme="light"] details.deepdive > summary { color: var(--deep); }
+:root[data-theme="light"] tr:nth-child(even) td { background: rgba(0,0,0,.025); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: var(--font); line-height: 1.65; font-size: 16.5px;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---- layout: sidebar + content ---- */
+#layout { display: flex; min-height: 100vh; }
+#sidebar {
+  width: 290px; flex: 0 0 290px; background: var(--bg-panel);
+  border-right: 1px solid var(--border); padding: 18px 14px 40px;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; font-size: 14px;
+}
+#sidebar .course-title {
+  font-weight: 700; font-size: 15px; color: var(--accent);
+  margin: 4px 6px 14px; letter-spacing: .3px;
+}
+#sidebar .nav-part { margin: 14px 6px 4px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 1.2px; color: var(--text-dim); font-weight: 700; }
+#sidebar a.nav-link {
+  display: block; padding: 5px 8px; border-radius: 6px; color: var(--text-dim);
+  margin: 1px 0;
+}
+#sidebar a.nav-link:hover { background: var(--bg-panel2); color: var(--text); text-decoration: none; }
+#sidebar a.nav-link.current { background: var(--bg-panel2); color: var(--accent); font-weight: 600; }
+#content { flex: 1 1 auto; min-width: 0; padding: 34px 44px 90px; }
+#content > .inner { max-width: var(--maxw); margin: 0 auto; }
+
+@media (max-width: 900px) {
+  #layout { flex-direction: column; }
+  #sidebar { position: static; width: 100%; height: auto; flex: none; }
+  #content { padding: 20px 16px 60px; }
+}
+
+/* ---- typography ---- */
+h1 { font-size: 2rem; color: #fff; margin: 0 0 4px; line-height: 1.25; }
+h2 { font-size: 1.45rem; color: var(--accent); margin-top: 2.4em; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+h3 { font-size: 1.15rem; color: #fff; margin-top: 1.8em; }
+h4 { color: var(--accent2); margin-top: 1.5em; }
+.subtitle { color: var(--text-dim); font-size: 1.05rem; margin-bottom: 1.6em; }
+.kicker { text-transform: uppercase; letter-spacing: 2px; font-size: .75rem; color: var(--accent2); font-weight: 700; }
+code, pre { font-family: var(--mono); font-size: .9em; }
+code { background: var(--bg-code); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
+pre { background: var(--bg-code); padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--border); overflow-x: auto; }
+pre code { background: none; border: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1.2em 0; font-size: .93em; }
+th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+th { background: var(--bg-panel); color: var(--accent); }
+tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+blockquote { border-left: 3px solid var(--accent2); margin: 1.2em 0; padding: 6px 18px; background: var(--bg-panel); border-radius: 0 var(--radius) var(--radius) 0; color: var(--text-dim); }
+hr { border: none; border-top: 1px solid var(--border); margin: 2.5em 0; }
+.katex { font-size: 1.06em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+/* ---- callout boxes ---- */
+.box { border-radius: var(--radius); padding: 16px 20px; margin: 1.4em 0; border: 1px solid var(--border); background: var(--bg-panel); }
+.box .box-title { font-weight: 700; margin-bottom: 6px; display: block; }
+.box.key    { border-left: 4px solid var(--accent); }
+.box.key    .box-title { color: var(--accent); }
+.box.rule   { border-left: 4px solid var(--accent2); }
+.box.rule   .box-title { color: var(--accent2); }
+.box.warn   { border-left: 4px solid var(--bad); }
+.box.warn   .box-title { color: var(--bad); }
+.box.deep   { border-left: 4px solid var(--deep); }
+.box.deep   .box-title { color: var(--deep); }
+.box.worked { border-left: 4px solid var(--good); }
+.box.worked .box-title { color: var(--good); }
+details.deepdive { border: 1px solid var(--border); border-left: 4px solid var(--deep); border-radius: var(--radius); background: var(--bg-panel); margin: 1.4em 0; }
+details.deepdive > summary { cursor: pointer; padding: 12px 20px; font-weight: 700; color: var(--deep); }
+details.deepdive > div { padding: 0 20px 14px; }
+
+/* ---- interactive demo panels ---- */
+.demo {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-panel); margin: 1.8em 0; overflow: hidden;
+}
+.demo .demo-head {
+  padding: 10px 18px; background: var(--bg-panel2); border-bottom: 1px solid var(--border);
+  font-weight: 700; color: var(--accent); font-size: .95rem;
+}
+.demo .demo-head .demo-tag { float: right; font-size: .7rem; letter-spacing: 1.5px; color: var(--accent2); text-transform: uppercase; padding-top: 3px; }
+.demo .demo-body { padding: 16px 18px; }
+.demo canvas { width: 100%; height: auto; display: block; background: var(--bg-canvas); border-radius: 6px; border: 1px solid var(--border); }
+.demo .controls { display: flex; flex-wrap: wrap; gap: 14px 26px; margin-top: 12px; }
+.demo .ctrl { display: flex; flex-direction: column; gap: 2px; min-width: 170px; flex: 1 1 170px; }
+.demo .ctrl label { font-size: .8rem; color: var(--text-dim); }
+.demo .ctrl label .val { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+.demo .ctrl input[type=range] { width: 100%; accent-color: var(--accent); }
+.demo .ctrl select, .demo .ctrl input[type=number] {
+  background: var(--bg-code); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; font-family: var(--mono);
+}
+.demo .readout { font-family: var(--mono); font-size: .88rem; color: var(--text-dim); margin-top: 10px; }
+.demo .readout b { color: var(--accent2); }
+.demo button, .quiz button, button.btn {
+  background: var(--accent); color: var(--btn-text); font-weight: 700; border: none;
+  padding: 8px 18px; border-radius: 7px; cursor: pointer; font-size: .9rem;
+}
+.demo button:hover, .quiz button:hover, button.btn:hover { filter: brightness(1.12); }
+.demo button.secondary { background: var(--bg-panel2); color: var(--text); border: 1px solid var(--border); }
+
+/* ---- quizzes ---- */
+.quiz { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); margin: 1.8em 0; }
+.quiz .quiz-head { padding: 12px 18px; background: linear-gradient(90deg, rgba(79,195,247,.12), transparent); border-bottom: 1px solid var(--border); font-weight: 700; color: var(--text); }
+.quiz .q { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.quiz .q:last-of-type { border-bottom: none; }
+.quiz .q .q-text { font-weight: 600; margin-bottom: 10px; }
+.quiz .q .q-num { color: var(--accent2); font-weight: 700; margin-right: 6px; }
+.quiz .opt { display: block; padding: 8px 12px; border: 1px solid var(--border); border-radius: 7px; margin: 6px 0; cursor: pointer; transition: background .15s; }
+.quiz .opt:hover { background: var(--bg-panel2); }
+.quiz .opt input { margin-right: 10px; accent-color: var(--accent); }
+.quiz .opt.correct { border-color: var(--good); background: rgba(102,187,106,.12); }
+.quiz .opt.incorrect { border-color: var(--bad); background: rgba(239,83,80,.12); }
+.quiz .numin { background: var(--bg-code); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-family: var(--mono); width: 160px; }
+.quiz .numin.correct { border-color: var(--good); }
+.quiz .numin.incorrect { border-color: var(--bad); }
+.quiz .explain { display: none; margin-top: 10px; padding: 10px 14px; border-radius: 7px; background: var(--bg-code); border-left: 3px solid var(--accent); font-size: .93em; color: var(--text-dim); }
+.quiz .explain.shown { display: block; }
+.quiz .quiz-foot { padding: 14px 18px; display: flex; align-items: center; gap: 18px; }
+.quiz .score { font-weight: 700; font-family: var(--mono); }
+.quiz .score.pass { color: var(--good); }
+.quiz .score.fail { color: var(--bad); }
+
+/* ---- page footer nav ---- */
+.pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 60px; }
+.pager a {
+  flex: 1; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 18px; background: var(--bg-panel); color: var(--text);
+}
+.pager a:hover { border-color: var(--accent); text-decoration: none; }
+.pager a .dir { font-size: .72rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim); display: block; }
+.pager a .ttl { color: var(--accent); font-weight: 600; }
+.pager a.next { text-align: right; }
+
+/* ---- index page cards ---- */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 1.5em 0; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); padding: 16px 18px; display: block; color: var(--text); }
+.card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-2px); transition: all .15s; }
+.card .card-num { font-family: var(--mono); color: var(--accent2); font-size: .8rem; }
+.card .card-title { font-weight: 700; color: var(--accent); margin: 4px 0 6px; }
+.card .card-desc { font-size: .87rem; color: var(--text-dim); }
+.badge { display: inline-block; font-size: .68rem; padding: 2px 9px; border-radius: 20px; border: 1px solid var(--border); color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; margin-right: 6px; }
+.badge.pi { border-color: var(--accent2); color: var(--accent2); }
+.badge.si { border-color: var(--accent); color: var(--accent); }
+.badge.found { border-color: var(--good); color: var(--good); }
+.badge.adv { border-color: var(--deep); color: var(--deep); }
+
+/* ==========================================================================
+   ENGINEER'S PAGE (ported from sibling course)
+   Source: neural-networks-zero-to-finetuning/assets/course.css, the ratified
+   "FINAL DESIGN PASS" block. Dark (default): Charcoal Grid v2 — warm graphite
+   + faint grid, parchment prose, terracotta/moss accents. Light: Paper Grid —
+   cream + grid, pencil-ink blue / red-pen accents. Shared bones both modes:
+   Georgia serif headings, ruled-TOP note cards, square corners, dashed
+   hairlines, warm slate canvases.
+   Sibling, not clone: this course's own identity marks are left untouched —
+   the ⚡ favicon/title (course.js) and the "pisi-theme" localStorage key stay
+   exactly as they are. Ported box variants are only the ones this course
+   actually uses (key/rule/warn/worked/deep) — no .predict, .ledger, track-*,
+   or .milestone/.try rules, since this course has none of those and the base
+   sheet never defined them either.
+   Merge note: appended after the original sheet so the whole pass is one
+   clearly-diffable block; no classes renamed, no variables renamed.
+   ========================================================================== */
+:root {
+  --bg: #161514; --bg-panel: #1e1c1a; --bg-panel2: #262320; --bg-code: #100f0e;
+  --text: #f3efe8; --text-dim: #b7ac9e;
+  --accent: #e08a63; --accent2: #97ba8c;
+  --good: #97ba8c; --bad: #e08a63; --warn: #dcbb60;
+  --border: #3a352e; --link: #e08a63; --btn-text: #161514;
+  --deep: #c98cb1;
+  --radius: 0; --font: Georgia, "Times New Roman", serif;
+  /* canvas chrome — this course predates --plot-grid/tick/border/label and
+     --bg-canvas as themeable vars (course.js hardcoded them until this pass);
+     canvases stay dark in BOTH themes (ratified rule) and become warm slate —
+     a blackboard inset on the drafting desk — with grid/tick/label chrome in
+     the graphite family. */
+  --bg-canvas: #12100e;
+  --plot-grid: #322d26; --plot-tick: #8d8274;
+  --plot-border: #4a4238; --plot-label: #b7ac9e;
+}
+:root[data-theme="light"] {
+  --bg: #f6f0e3; --bg-panel: #fffdf7; --bg-panel2: #efe6d0; --bg-code: #f1e8d4;
+  --text: #2b2620; --text-dim: #6f6552;
+  --accent: #3a5a8a; --accent2: #c04a3a;
+  --good: #3e6b57; --bad: #c04a3a; --warn: #8a6a1f;
+  --border: #dccfae; --link: #3a5a8a; --btn-text: #fffdf7;
+  --deep: #96355f;
+  /* canvases keep the same warm slate in light mode (must out-specify the
+     original light block's #0b0f18 above); plot chrome inherits the
+     dark-tuned values since the canvas itself stays dark. */
+  --bg-canvas: #12100e;
+}
+/* square the canvases themselves — the pass squared .demo but the inner
+   canvas kept its 6px rounding from the base sheet */
+.demo canvas { border-radius: 0; }
+body {
+  background-image:
+    linear-gradient(rgba(243,239,232,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(243,239,232,.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+:root[data-theme="light"] body {
+  background-image:
+    linear-gradient(rgba(58,90,138,.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(58,90,138,.09) 1px, transparent 1px);
+}
+h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; }
+h1 { color: #fbf8f2; border-bottom: 3px double var(--border); padding-bottom: 8px; }
+h3 { color: #fbf8f2; }
+:root[data-theme="light"] h1, :root[data-theme="light"] h3 { color: #241f19; }
+h2 { border-bottom: 1px dashed var(--border); }
+.kicker { font-family: var(--mono); letter-spacing: 2.5px; }
+code, pre, .kicker { font-family: var(--mono); }
+.box { border: 1px dashed var(--border); border-left: none; border-top: 3px solid var(--accent); border-radius: 0; background: var(--bg-panel); }
+.box.rule { border-top-color: var(--accent2); }
+.box.warn { border-top-color: var(--bad); }
+.box.deep { border-top-color: var(--deep); border-left: none; }
+.box.worked { border-top-color: var(--good); }
+.demo, .card, .quiz, details.deepdive, .pager a { border-radius: 0; }
+details.deepdive { border-left: none; border-top: 3px solid var(--deep); }
+.card { border-left: none; border-top: 3px solid var(--border); }
+button.btn, .demo button, .quiz button { border-radius: 0; }
+.badge { border-radius: 0; }

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>17. Planes, Cavities & PDN Impedance Sculpting — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="17-planes-cavities.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>17. Planes, Cavities &amp; PDN Impedance Sculpting</h1>
+    <p class="subtitle">Treat a power/ground plane pair as both a capacitor and a resonant cavity, then combine every PDN element — VRM to on-die — into one composite impedance curve.</p>
+
+    <h2>A plane pair is a capacitor</h2>
+    <p>Any two conductors separated by a dielectric form a capacitor, and a power plane sitting over (or under) a ground plane is no exception. Treat the pair as parallel plates:</p>
+    <p>$$C = \frac{\varepsilon_0\varepsilon_r A}{d}$$</p>
+    <p>with $A$ the overlapping area and $d$ the dielectric thickness between the planes. What makes plane capacitance special isn't its size — it's usually tens to hundreds of picofarads, tiny next to a decoupling capacitor — it's that the current path between the "plates" has essentially <b>zero mounting inductance</b>: there's no via, no lead, no solder joint, just the sheet of copper itself. That makes plane capacitance the lowest-inductance decoupling element on the whole board, useful exactly where discrete capacitors have already gone inductive (page 16).</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — how much capacitance is a plane pair?</span>
+    Take a 1 in² overlap with a 4 mil (≈0.1016 mm) FR4 dielectric ($\varepsilon_r\approx4.4$):
+    $$A = (0.0254\text{ m})^2 = 6.45\times10^{-4}\text{ m}^2, \qquad d = 1.016\times10^{-4}\text{ m}$$
+    $$C=\frac{(8.85\times10^{-12})(4.4)(6.45\times10^{-4})}{1.016\times10^{-4}}\approx2.45\times10^{-10}\text{ F}\approx90\text{ pF}$$
+    Ninety picofarads sounds small next to a microfarad-class MLCC — but its zero-inductance connection means it stays useful into the multi-GHz range where every discrete capacitor has long since become an inductor. Thinner dielectric (or higher-$\varepsilon_r$ embedded-capacitance material) scales $C$ up directly, which is exactly why some high-end boards use ultra-thin power/ground layers purely for this effect.</p></div>
+
+    <p>Embedded-capacitance materials (thin, high-$\varepsilon_r$ laminates sold under names like Oak-Mitsubishi's ZBC or 3M's C-Ply, with $d$ measured in single-digit microns and $\varepsilon_r$ well above FR4) push this same mechanism much further, delivering nanofarad-class plane capacitance in a single layer pair. They're expensive and add process complexity, so they mainly show up on the highest-performance boards (GPU baseboards, server motherboards) where every last bit of zero-inductance decoupling area is worth paying for.</p>
+
+    <h2>Spreading inductance: distance still costs you</h2>
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — place decaps close to the load</span>
+    Current spreading out across a plane pair to reach a distant capacitor picks up "spreading" (sheet) inductance along the way — the plane behaves like a very short, very wide transmission line, and every millimeter of travel adds a little loop area. A capacitor sitting far from the switching load effectively has more inductance in series with it than its datasheet ESL alone suggests. This is why decoupling capacitors are placed as close as physically possible to the power pins they serve, and why the innermost, fastest tiers (page 16, page 20) must be the closest of all.</div>
+
+    <p>You can think of spreading inductance as the plane-pair analogue of the "instantaneous impedance" idea from page 06: current entering the plane at one point and needing to reach a capacitor (or a die bump) somewhere else has to cross real copper, and that copper — however wide and thin — still has a per-square sheet inductance, just as it has a per-square sheet resistance (page 01). Doubling the distance between a capacitor and the load roughly doubles the loop area it subtends, which (recall $L\propto$ loop area for a simple loop) roughly doubles its contribution to spreading inductance too. This is precisely why floor-planning discipline — decaps ringed tightly around a BGA, not scattered across the board — is treated as seriously as any schematic-level decision in PI.</p>
+
+    <h2>Parallel-plane cavities resonate too</h2>
+    <p>A plane pair isn't just a capacitor — bounded by the board's edges (or by cutouts), it's also a resonant electromagnetic cavity, exactly like a rectangular waveguide cavity, and it has resonant modes that produce sharp <i>impedance peaks</i>, not dips:</p>
+
+    <div class="box rule"><span class="box-title">📏 Cavity resonance formula</span>
+    $$f_{mn}=\frac{c}{2\sqrt{\varepsilon_r}}\sqrt{\left(\frac{m}{a}\right)^2+\left(\frac{n}{b}\right)^2}$$
+    for a plane pair of dimensions $a\times b$ and integer mode indices $m,n=0,1,2,\dots$ (not both zero). The lowest modes, $(1,0)$ and $(0,1)$, set the first resonance you'll hit as frequency rises.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — first cavity mode of a 10 cm plane</span>
+    A square 10 cm × 10 cm FR4 plane pair ($\varepsilon_r\approx4$), mode $(1,0)$:
+    $$f_{1,0}=\frac{3\times10^8}{2\sqrt4}\cdot\frac{1}{0.1\text{ m}} = \frac{3\times10^8}{4}\times10 \approx750\text{ MHz}$$
+    That's squarely inside modern SerDes and GPU switching bandwidths. Bigger planes push this resonance <i>lower</i> (more area, longer effective cavity), which is bad news for large GPU packages and boards — the plane itself becomes an impedance peak generator right where you need the PDN to be quiet. Mitigations mirror the anti-resonance fixes from page 16: strategically placed decoupling capacitors near antinodes, shorting/stitching vias between planes, and lossier or thinner dielectrics that damp the cavity's Q.</p></div>
+
+    <p>Real boards have many more modes than just $(1,0)$ and $(0,1)$ — every combination of nonzero $(m,n)$ is a valid mode, and they get denser as frequency rises (the same way a room has more acoustic modes at higher pitch). A non-square plane ($a\ne b$) splits the $(1,0)$ and $(0,1)$ modes apart in frequency instead of letting them coincide, which can help or hurt depending on where the loads and decaps sit. And every stitching via you add between the power and ground planes is, electromagnetically, a small short circuit forcing a node of the standing wave at that point — enough well-placed stitching vias can push the lowest mode's frequency up out of your band of concern entirely, the plane-level equivalent of the ground-stitching-via rule from page 13.</p>
+
+    <h2>Impedance sculpting: the composite curve</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea — sculpting</span>
+    The real PDN's $|Z(f)|$ is the <b>parallel combination</b> of every element in the delivery path, each dominating its own decade: the VRM's output impedance from DC up to its control-loop bandwidth (page 19); bulk board capacitors from there to the low MHz; one or two MLCC tiers (page 16) from MHz to a few hundred MHz; plane-pair capacitance and package structures from there into the GHz range; and on-die decoupling capacitance (page 20) at the very top. "Sculpting" the PDN means choosing counts, values, and placement so this composite curve stays flat and below target everywhere — with no anti-resonant tooth poking up where two tiers hand off.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: "add capacitance anywhere and impedance drops everywhere"</span>
+    Each element only helps in its own frequency band — a bulk cap does nothing for a 500 MHz problem, and an on-die cap can't hold up a rail at 1 kHz. Worse, careless combinations of elements with mismatched $L$ and $C$ create new anti-resonant peaks exactly at the boundaries between tiers (same mechanism as page 16, now with planes and package structures added to the mix). Flatness is an act of deliberate overlap and damping between neighboring tiers, not a side effect of throwing more farads at the board.</div>
+
+    <p>In practice, sculpting is an iterative process, not a closed-form calculation: an engineer builds up the composite curve tier by tier in simulation (page 21's SIwave/PowerSI-class tools), checks it against the target mask from page 15, and hunts for two kinds of trouble — <b>gaps</b>, where the curve pokes above target because no tier is covering that decade, and <b>anti-resonant teeth</b>, where two tiers are covering it but fighting each other. A gap is fixed by adding a tier (more capacitance, or a faster one); a tooth is fixed by damping or value convergence, never by more capacitance in the same mismatched values — doing that can make the tooth taller, not shorter, exactly as you'll see if you push demo 1 below toward two very different tier counts.</p>
+
+    <p>This page closes out the "impedance building blocks" trio that started on page 15 (the target) and page 16 (discrete decoupling caps). From here, page 18 asks what happens in the <i>time domain</i> when a real load current steps against a curve like the one you just sculpted — the three droop time-scales turn out to be nothing more than these same impedance peaks, viewed through a different lens. Pages 19 and 20 then fill in the two tiers this page's demo only approximated: the VRM's real control-loop behavior, and the on-die/package capacitance that has to cap the composite curve above the few-hundred-MHz range where board-level elements give up.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why a cavity peaks instead of dips</summary><div>
+    <p>A finite plane pair supports standing electromagnetic waves, just like an organ pipe supports standing sound waves. At a resonant mode, the cavity's input impedance (as seen from a feed point, such as where your load current enters) becomes very large — physically, the cavity is storing energy in a standing-wave pattern that the source has trouble "seeing into" at exactly that frequency, similar to how an open-circuited quarter-wave transmission-line stub looks like an open at its resonance. This is mathematically the same parallel-resonance behavior you met in page 04's parallel RLC and page 16's anti-resonance — a cavity mode is, to first order, an extra parallel L-C tank hiding in the plane geometry, and it peaks for exactly the same reason.</p>
+    </div></details>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Composite PDN impedance builder <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="360"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Plane cavity resonance <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="320"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ---------- tiny complex-number helpers: {re, im} ---------- */
+  function cAdd(a,b){ return {re:a.re+b.re, im:a.im+b.im}; }
+  function cInv(a){ const d=a.re*a.re+a.im*a.im; return {re:a.re/d, im:-a.im/d}; }
+  function cAbs(a){ return Math.sqrt(a.re*a.re+a.im*a.im); }
+  function zRLC(f, R, L, C) {
+    const w = 2*Math.PI*f;
+    return { re: R, im: w*L - 1/(w*C) };
+  }
+
+  /* ============ Demo 1: composite PDN impedance builder ============ */
+  (function(){
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const vrmL   = makeCtrl(ctrls, {label:"VRM loop inductance", min:1, max:200, step:1, value:40, unit:"nH"});
+    const nMlcc1 = makeCtrl(ctrls, {label:"MLCC tier 1 count", min:1, max:50, step:1, value:10, unit:""});
+    const nMlcc2 = makeCtrl(ctrls, {label:"MLCC tier 2 count", min:1, max:50, step:1, value:10, unit:""});
+    const esl    = makeCtrl(ctrls, {label:"Mounted ESL (each MLCC)", min:0.2, max:3, step:0.05, value:0.8, unit:"nH"});
+    const ztarg  = makeCtrl(ctrls, {label:"Target impedance", min:1, max:50, step:1, value:15, unit:"mΩ"});
+
+    // fixed branch parameters (representative, not sliders, to keep the demo focused)
+    const VRM_R = 0.003;                 // 3 mΩ VRM output resistance
+    const BULK_C = 220e-6, BULK_ESR = 0.015, BULK_ESL = 3e-9;   // one bulk cap bank
+    const MLCC1_C = 10e-6,  MLCC1_ESR = 0.006;                  // tier 1: bigger value
+    const MLCC2_C = 100e-9, MLCC2_ESR = 0.008;                  // tier 2: smaller value
+    const PLANE_C = 300e-12, PLANE_ESR = 0.002, PLANE_ESL = 0.05e-9;
+
+    function branchZ(f, R, L, C, N) {
+      // N identical parts in parallel: L/N, C*N, R/N
+      return zRLC(f, R/N, L/N, C*N);
+    }
+
+    function draw() {
+      const Lvrm = vrmL.get()*1e-9;
+      const N1 = nMlcc1.get(), N2 = nMlcc2.get();
+      const Lmlcc = esl.get()*1e-9;
+      const Zt = ztarg.get()/1000;
+
+      const p = new Plot(canvas, {xmin:1e4, xmax:1e10, ymin:1e-4, ymax:1, xlog:true, ylog:true,
+                                    xlabel:"frequency (Hz)", ylabel:"|Z| (Ω)"});
+      p.clear(); p.grid();
+
+      const branches = {
+        vrm:   {xs:[], ys:[], color:"#8391ab", label:"VRM"},
+        bulk:  {xs:[], ys:[], color:"#66bb6a", label:"bulk"},
+        m1:    {xs:[], ys:[], color:"#ffb74d", label:"MLCC tier1"},
+        m2:    {xs:[], ys:[], color:"#ce93d8", label:"MLCC tier2"},
+        plane: {xs:[], ys:[], color:"#4fc3f7", label:"plane C"},
+      };
+      const xtot=[], ytot=[];
+      let worst = 0, worstF = 0;
+
+      for (let e = 4; e <= 10; e += 0.02) {
+        const f = Math.pow(10,e);
+
+        // VRM branch: resistive + rising inductive at high f (loop L), no cap (regulator can't source fast current)
+        const Zvrm = { re: VRM_R, im: 2*Math.PI*f*Lvrm };
+        const Zbulk  = zRLC(f, BULK_ESR, BULK_ESL, BULK_C);
+        const Zm1    = branchZ(f, MLCC1_ESR, Lmlcc, MLCC1_C, N1);
+        const Zm2    = branchZ(f, MLCC2_ESR, Lmlcc, MLCC2_C, N2);
+        const Zplane = zRLC(f, PLANE_ESR, PLANE_ESL, PLANE_C);
+
+        branches.vrm.xs.push(f);   branches.vrm.ys.push(cAbs(Zvrm));
+        branches.bulk.xs.push(f);  branches.bulk.ys.push(cAbs(Zbulk));
+        branches.m1.xs.push(f);    branches.m1.ys.push(cAbs(Zm1));
+        branches.m2.xs.push(f);    branches.m2.ys.push(cAbs(Zm2));
+        branches.plane.xs.push(f); branches.plane.ys.push(cAbs(Zplane));
+
+        const Ytot = [Zvrm,Zbulk,Zm1,Zm2,Zplane].reduce((acc,z)=>cAdd(acc,cInv(z)), {re:0,im:0});
+        const Zt_f = cAbs(cInv(Ytot));
+        xtot.push(f); ytot.push(Zt_f);
+        // Worst-case / pass-fail is judged only over the band this composite is meant to
+        // cover (DC up to a few hundred MHz, per page 15); above that, only on-die/package
+        // decap (page 20) — not modeled here — can hold the line, so it's excluded from the verdict.
+        if (f <= 5e8 && Zt_f > worst) { worst = Zt_f; worstF = f; }
+      }
+
+      for (const key in branches) p.trace(branches[key].xs, branches[key].ys, branches[key].color, 1);
+      p.trace(xtot, ytot, "#ffffff", 3);
+      p.hline(Zt, "#ef5350", [7,5]);
+      p.vline(5e8, "#8391ab", [2,3]);
+      p.label(1.5e4, Zt*1.2, "Z_target", "#ef5350");
+      p.label(1.5e4, ytot[0]*1.3, "composite", "#ffffff");
+
+      const pass = worst <= Zt;
+      out.innerHTML = `Worst-case composite |Z| below 500 MHz (this demo's covered band — on-die/package decap `
+        + `from page 20 handle above that) = <b>${eng(worst,"Ω")}</b> at <b>${eng(worstF,"Hz")}</b> — `
+        + (pass ? `<span style="color:#66bb6a">PASS</span>` : `<span style="color:#ef5350">FAIL — exceeds target</span>`)
+        + ` (target ${eng(Zt,"Ω")}).`;
+    }
+    vrmL.onInput(draw); nMlcc1.onInput(draw); nMlcc2.onInput(draw); esl.onInput(draw); ztarg.onInput(draw);
+    draw();
+  })();
+
+  /* ============ Demo 2: plane cavity resonance ============ */
+  (function(){
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const aCm  = makeCtrl(ctrls, {label:"Plane length a", min:2, max:30, step:0.5, value:10, unit:"cm"});
+    const bCm  = makeCtrl(ctrls, {label:"Plane width b", min:2, max:30, step:0.5, value:10, unit:"cm"});
+    const er   = makeCtrl(ctrls, {label:"Dielectric ε<sub>r</sub>", min:2.2, max:4.5, step:0.05, value:4.0, unit:""});
+
+    const c0 = 3e8;
+
+    function fmn(m,n,a,b,erv) {
+      return (c0/(2*Math.sqrt(erv))) * Math.sqrt((m/a)*(m/a) + (n/b)*(n/b));
+    }
+
+    function draw() {
+      const a = aCm.get()/100, b = bCm.get()/100, erv = er.get();
+
+      // collect the first several modes
+      const modes = [];
+      for (let m=0;m<=3;m++) for (let n=0;n<=3;n++) {
+        if (m===0 && n===0) continue;
+        modes.push({m,n,f:fmn(m,n,a,b,erv)});
+      }
+      modes.sort((p,q)=>p.f-q.f);
+      const lowest = modes.slice(0,5);
+
+      const p = new Plot(canvas, {xmin:1e7, xmax:1e10, ymin:1e-3, ymax:10, xlog:true, ylog:true,
+                                    xlabel:"frequency (Hz)", ylabel:"stylized |Z| (a.u.)"});
+      p.clear(); p.grid();
+
+      // stylized cavity |Z|: a low floor plus a Lorentzian bump at each low-order mode
+      const xs=[], ys=[];
+      const Q = 12;
+      for (let e = 7; e <= 10; e += 0.01) {
+        const f = Math.pow(10,e);
+        let z = 0.05;
+        for (const mode of lowest) {
+          const x = Q*(f/mode.f - mode.f/f);
+          z += 1/Math.sqrt(1+x*x);
+        }
+        xs.push(f); ys.push(z);
+      }
+      p.trace(xs, ys, "#4fc3f7", 2.5);
+      for (const mode of lowest) p.vline(mode.f, "#ffb74d", [4,4]);
+
+      out.innerHTML = `Lowest cavity modes: ` + lowest.map(mo=>`(${mo.m},${mo.n}): <b>${eng(mo.f,"Hz")}</b>`).join(" &nbsp; ");
+    }
+    aCm.onInput(draw); bCm.onInput(draw); er.onInput(draw);
+    draw();
+  })();
+
+  /* ============ quiz ============ */
+  renderQuiz("quiz1", [
+    {q:"What is the capacitance of a 1 in² plane pair separated by 4 mil FR4 (εr ≈ 4.4)?",
+     num:90, tol:25, unit:"pF",
+     why:"C = ε0·εr·A/d = (8.85e-12)(4.4)(6.45e-4 m²)/(1.016e-4 m) ≈ 90 pF — small, but essentially zero-inductance."},
+    {q:"Interplane (plane-pair) capacitance is especially valuable in a PDN because —",
+     opts:["It provides the largest total capacitance on the board", "It has very low inductance, so it stays useful at very high frequency where discrete caps are already inductive", "It replaces the need for any decoupling capacitors", "It only matters at DC"],
+     a:1,
+     why:"There's no via or lead in the current path between the plane 'plates' — the near-zero-inductance connection is what makes plane capacitance uniquely useful at the top of the frequency range."},
+    {q:"What is the first cavity resonance (mode 1,0) of a 10 cm square FR4 plane pair (εr ≈ 4)?",
+     num:750, tol:80, unit:"MHz",
+     why:"f = c/(2√εr)·(1/a) = (3e8)/(2·2)·(1/0.1) = 750 MHz."},
+    {q:"A decoupling capacitor mounted far from the load current it's meant to serve suffers from —",
+     opts:["Increased ESR only", "Spreading (plane sheet) inductance added in series, effectively raising its total loop inductance", "Higher capacitance value", "No effect — location never matters"],
+     a:1,
+     why:"Current has to spread across the plane to reach a distant capacitor, adding sheet/spreading inductance on top of its own mounted ESL — placement close to the load matters."},
+    {q:"PDN \"impedance sculpting\" refers to —",
+     opts:["Physically carving copper planes into decorative shapes", "Combining VRM, bulk, MLCC, plane, and on-die tiers so the composite |Z(f)| stays flat and below target with no anti-resonant teeth", "Using only one capacitor value everywhere", "Filtering the supply with an op-amp"],
+     a:1,
+     why:"Sculpting is choosing the counts, values, and placement of every PDN element so their parallel combination is flat and under target — the central design skill of Part IV."},
+    {q:"Between two decoupling tiers (or a tier and the plane capacitance) handing off in frequency, you can get —",
+     opts:["A guaranteed impedance improvement with no downside", "An anti-resonant impedance peak from mismatched L and C", "Automatic ESR cancellation", "No effect on the composite curve"],
+     a:1,
+     why:"Exactly as in page 16's discrete-cap anti-resonance, any two elements with mismatched L/C handing off in frequency can form a parallel LC tank and peak — planes and package structures are not exempt."},
+    {q:"Two PDN branches of 10 mΩ each are combined in parallel. What is the resulting impedance?",
+     num:5, tol:0.5, unit:"mΩ",
+     why:"Equal resistive branches in parallel: R_par = R/2 = 10 mΩ / 2 = 5 mΩ."}
+  ], "Planes & cavities quick check");
+});
+</script>
+</body>
+</html>

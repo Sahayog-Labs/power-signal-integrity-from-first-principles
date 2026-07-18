@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDN Measurement: VNA, Scopes & Correlation — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="22-pdn-measurement.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part V · The Working Engineer</span>
+    <h1>22. PDN Measurement: VNA, Scopes &amp; Correlation</h1>
+    <p class="subtitle">By the end of this page you can explain why sub-milliohm PDN impedance measurement requires a 2-port shunt-through VNA technique, fix the ground-loop error that corrupts it, capture time-domain droop with the right scope probes, and describe the measure-vs-simulate correlation loop a PI engineer runs every day.</p>
+
+    <h2>Why milliohms are hard to measure</h2>
+    <p>Every earlier page in this course built PDN impedance from theory: $Z_{target}$, decoupling curves, plane resonances, droop hierarchies. All of that is worthless to an employer unless you can also <em>measure</em> it on a real board and prove the model is right. And measuring PDN impedance is much harder than it sounds, because the numbers involved are absurdly small. A modern AI GPU core rail targets <strong>well under 1 mΩ</strong> from DC to 100 MHz (recall the recurring Nvidia thread: B200-class rails target &lt;0.1 mΩ). Your intuition from a bench multimeter — which reads down to maybe 0.1 Ω before contact resistance and lead resistance swamp the reading — is off by three to four orders of magnitude. A DMM, and even most "impedance analyzers," simply cannot resolve a few hundred micro-ohms buried under the resistance of the test leads themselves.</p>
+    <p>The standard tool for network characterization is the vector network analyzer (VNA), which measures S-parameters (page 10) by sourcing a known signal and measuring reflected/transmitted waves. The question for PDN work is: which S-parameter measurement, and in what configuration, actually has the dynamic range to see a milliohm?</p>
+
+    <h2>1-port vs. 2-port shunt-through</h2>
+    <p>The obvious approach is a <strong>1-port</strong> measurement: connect one VNA port directly across the PDN (rail to ground) and measure $S_{11}$, the reflection coefficient, then convert to impedance via $Z=Z_0\dfrac{1+S_{11}}{1-S_{11}}$. This works, but only over a narrow range: roughly <strong>1 Ω to 2 kΩ</strong>, with about <strong>66 dB</strong> of usable dynamic range. The problem is that when $Z\ll Z_0=50\ \Omega$, $S_{11}\to -1$ and the measurement becomes a tiny difference between two nearly-equal, nearly-full-reflection numbers — exactly the regime where instrument noise floor and cable/connector imperfections dominate. A 1-port VNA looking at a 1 mΩ PDN is like trying to weigh a paperclip by weighing yourself, then weighing yourself holding the paperclip, and subtracting two 90 kg numbers.</p>
+
+    <div class="box key"><span class="box-title">🔑 Key idea — 2-port shunt-through</span>
+      Instead of reflecting a wave off the DUT, <strong>drive one port through the DUT and sense with the second port</strong> in a shunt (parallel) connection across the rail. This turns the tiny PDN impedance into a <em>transmission</em> measurement, $S_{21}$, which is far more sensitive at low impedance. The 2-port shunt-through technique reaches roughly <strong>1 mΩ to 225 Ω</strong> with about <strong>108 dB</strong> of dynamic range — 40+ dB better than 1-port, and squarely inside the sub-milliohm territory an AI GPU rail actually lives in.</div>
+
+    <p>The conversion from the measured $S_{21}$ to the DUT impedance $Z$ comes from treating the DUT as a shunt element between the through-line of a matched $Z_0$ system:</p>
+    <p>$$Z = \frac{Z_0}{2}\cdot\frac{S_{21}}{1-S_{21}}$$</p>
+    <p>and, because a PDN impedance is almost always $Z\ll Z_0$ (so $S_{21}\to 1$, meaning nearly all the signal gets through), there's a simpler low-Z approximation used constantly on the bench:</p>
+    <p>$$Z \approx \frac{Z_0}{2}\,S_{21}\qquad (Z\ll Z_0)$$</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: where the shunt-through formula comes from</summary><div>
+      <p>Picture a shunt impedance $Z$ connected between the center conductor and ground at the midpoint of an otherwise-continuous $Z_0$ transmission system, with a source of internal impedance $Z_0$ driving port 1 and a $Z_0$-terminated port 2 sensing the transmitted wave. By source superposition, the shunt element diverts some current to ground; the fraction of the incident wave that continues on to port 2 is exactly the classic shunt-attenuator transmission coefficient for a shunt admittance $1/Z$ inserted into a $Z_0$ system:</p>
+      <p>$$S_{21} = \frac{2Z}{2Z+Z_0}$$</p>
+      <p>Solve for $Z$: cross-multiply, $S_{21}(2Z+Z_0) = 2Z$, so $2Z\,S_{21} + S_{21}Z_0 = 2Z$, giving $2Z(1-S_{21}) = S_{21}Z_0$, hence</p>
+      <p>$$Z = \frac{Z_0}{2}\cdot\frac{S_{21}}{1-S_{21}}$$</p>
+      <p>exactly the working formula above. When $Z\ll Z_0$, $S_{21}\approx 2Z/Z_0 \ll 1$ so the $1-S_{21}$ denominator is essentially 1, recovering $Z\approx (Z_0/2)S_{21}$. This is why the "shunt-through" name and 2-port sensing — rather than reflection — is the only practical way to resolve milliohms: a small $Z$ shows up as a small, easily distinguished $S_{21}$ near zero (rather than a reflection coefficient buried near $-1$).</p>
+    </div></details>
+
+    <h2>The ground-loop problem — and its fix</h2>
+    <div class="box warn"><span class="box-title">⚠️ The ground-loop trap</span>
+      Shunt-through wiring connects both VNA ports' outer shields to the DUT ground at two different physical points on the board. Because the cable shields themselves have some resistance and inductance, and because the DUT ground plane is not a perfect equipotential (page 9's whole point), this creates a literal <strong>DC ground loop</strong> through the shield braids. Below roughly 1 MHz that stray loop current corrupts the reading badly — exactly the frequency range where 3rd-droop and VRM-loop behavior live, so it's not a corner case you can ignore.
+    </div>
+
+    <p>The fix is a <strong>coaxial common-mode transformer</strong> (a.k.a. common-mode isolator) inserted in the signal path to break the DC ground loop while still passing the RF measurement signal. Passive isolators (e.g. Picotest's J2102A) work down to a few kHz; active isolators (J2102B) extend usable isolation down toward DC. Combined with semi-rigid, multi-shielded cables, small-footprint U.FL probes (P2102A) for making contact right at the decoupling caps, careful use of attenuators to protect the VNA's front end, and a narrow IF (intermediate-frequency) bandwidth — commonly around 30 Hz — to push down the instrument's own noise floor, a correctly built shunt-through setup routinely demonstrates <strong>under 1 mΩ resolved from 150 kHz to 40 MHz</strong>, with a noise floor around <strong>150 µΩ</strong>. That is the kind of measurement chain a PI lab actually runs against a GPU rail.</p>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — reading an S21 trace</span>
+      Suppose your VNA reports $|S_{21}| = -66\ \text{dB}$ at some frequency, with $Z_0=50\ \Omega$. Convert to linear: $S_{21} = 10^{-66/20} \approx 5.01\times10^{-4}$. Using the low-Z approximation,
+      $$Z \approx \frac{Z_0}{2}\,S_{21} = 25\ \Omega \times 5.01\times10^{-4} \approx 12.5\ \text{m}\Omega$$
+      That single number — deep in the noise of any 1-port measurement — is a completely ordinary, cleanly resolved reading for a 2-port shunt-through setup. This is the everyday arithmetic behind every PDN impedance plot you'll pull off a bench VNA.</div>
+
+    <h2>Gear you'll actually use</h2>
+    <p>VNAs commonly used for PDN work include the Keysight <strong>E5061B ENA</strong> and the Omicron-Lab <strong>Bode 100</strong> (roughly 104 dB of dynamic range on its own). Picotest supplies much of the specialized shunt-through hardware: the <strong>P2102A</strong> U.FL probe for making contact at a cap pad without disturbing the board, the <strong>J2102B</strong> active common-mode transformer, and the <strong>J2113A</strong> current injector (used for separate time-domain/loop-gain work, not covered in depth here). None of this is exotic lab-only gear — it is the everyday toolkit referenced explicitly in PI job postings at leading AI-hardware companies.</p>
+    <p>Frequency-domain impedance is only half the picture. You also need <strong>time-domain</strong> measurement: capture the actual rail voltage while the chip runs a real (or synthetic) workload, and look at droop and ripple directly. For this you want an oscilloscope with a dedicated <strong>power-rail probe</strong> — these trade general-purpose bandwidth for very low input-referred noise (roughly 1 mV class) and a large adjustable DC offset, because you're trying to see a few millivolts of AC ripple riding on top of a fixed 0.8–0.9 V DC rail; an ordinary 10× scope probe's noise floor and offset range simply can't do that. <strong>Near-field probes</strong> (small magnetic-field loop or E-field probes scanned by hand or by an X-Y stage across the board) let you map <em>where</em> on the board the noise is worst — invaluable for finding a decoupling gap or a plane-cavity hot spot that a single-point measurement would miss.</p>
+
+    <h2>Closing the loop: measurement ↔ simulation correlation</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea — the PI engineer's core loop</span>
+      1) Simulate the PDN model (chip-package-board co-sim, page 20) and predict $|Z(f)|$ and time-domain droop. 2) Measure the real board: $|Z(f)|$ via 2-port shunt-through, and droop/ripple via scope. 3) Compare — they will disagree somewhere. 4) Tune the model's uncertain elements (mounting inductance, cap ESR, plane sheet resistance, via inductance) until simulation and lab agree. 5) <em>Only then</em> do you trust the model for the next design iteration or the next chip's PDN plan. PI job postings at leading AI-hardware companies explicitly call out "lab validation and correlation" as a core PI responsibility — this loop, run over and over across a program, is a large fraction of what a working PI engineer does day to day.</div>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — "just use a 1-port VNA (or a DMM) for PDN impedance"</span>
+      A DMM's four-wire resistance mode still can't isolate milliohm-level AC impedance versus frequency, and a 1-port VNA's ~66 dB dynamic range runs out well above the milliohm range a modern rail needs. Sub-milliohm, sub-100-µΩ PDN work requires 2-port shunt-through with a common-mode isolator — anything less either can't resolve the number or actively lies to you via ground-loop corruption at exactly the low frequencies (VRM-loop, 3rd droop) that matter most.</div>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">1-port vs. 2-port dynamic range <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Slide the DUT impedance level up and down. Notice the 1-port method's usable band (1 Ω–2 kΩ) sits nowhere near where a modern GPU rail's PDN impedance lives; only the 2-port shunt-through band (1 mΩ–225 Ω) reaches it, and even that band needs the ground-loop isolator below about 1 MHz.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">S21 → impedance converter <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Drag the measured $|S_{21}|$ slider from 0 dB toward −120 dB and watch the implied impedance fall from tens of ohms down into the micro-ohm range. Deep attenuation (very negative dB) is exactly what a healthy, well-decoupled, sub-milliohm PDN looks like on a shunt-through trace.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------- Demo 1: 1-port vs 2-port dynamic range ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    // DUT impedance level, log slider: exponent of ohms, -6 (1 uOhm) .. 1 (10 Ohm)
+    const zExp = makeCtrl(ctrls, {label:"DUT impedance level", min:-6, max:1, step:0.05, value:-3, unit:"",
+                  fmt: v => eng(Math.pow(10, v), "Ω")});
+
+    const ONEPORT_LO = 1, ONEPORT_HI = 2000;         // Ω
+    const TWOPORT_LO = 1e-3, TWOPORT_HI = 225;        // Ω
+    const GROUNDLOOP_F = 1e6;                          // Hz, risk boundary w/o isolator
+
+    function draw() {
+      const Z = Math.pow(10, zExp.get());
+
+      const p = new Plot(canvas, {xmin:1e2, xmax:1e9, ymin:1e-6, ymax:1e4, xlog:true, ylog:true,
+        xlabel:"frequency (Hz)", ylabel:"resolvable impedance (Ω)"});
+      p.clear(); p.grid();
+
+      // 1-port usable band
+      p.hline(ONEPORT_HI, "#f26b6b", [2,3]);
+      p.hline(ONEPORT_LO, "#f26b6b", [2,3]);
+      p.label(2e2, ONEPORT_HI*0.6, "1-port band (66 dB DR)", "#f26b6b");
+
+      // 2-port shunt-through usable band
+      p.hline(TWOPORT_HI, "#66d19e", [2,3]);
+      p.hline(TWOPORT_LO, "#66d19e", [2,3]);
+      p.label(2e2, TWOPORT_LO*2.2, "2-port shunt-through (108 dB DR)", "#66d19e");
+
+      // ground-loop risk region marker
+      p.vline(GROUNDLOOP_F, "#f2b84f", [4,4]);
+      p.label(GROUNDLOOP_F*1.1, 3e3, "ground-loop risk <1 MHz\n(needs CM isolator)", "#f2b84f");
+
+      // chosen DUT impedance level
+      p.hline(Z, "#4fc3f7", null);
+      p.label(2e2, Z*1.4, "chosen DUT Z", "#4fc3f7");
+
+      const canOneport = Z >= ONEPORT_LO && Z <= ONEPORT_HI;
+      const canTwoport = Z >= TWOPORT_LO && Z <= TWOPORT_HI;
+      let verdict;
+      if (canTwoport && !canOneport) verdict = "Only 2-port shunt-through can resolve this — typical for a modern sub-mΩ PDN.";
+      else if (canTwoport && canOneport) verdict = "Both methods can technically resolve this, but 2-port gives far better accuracy/noise floor.";
+      else if (!canTwoport && Z < TWOPORT_LO) verdict = "Below even the 2-port floor (~1 mΩ, ~150 µΩ noise floor with a good setup) — pushing the limits of any bench VNA.";
+      else verdict = "Outside both usable bands for this technique.";
+
+      out.innerHTML = `DUT Z = <b>${eng(Z,"Ω")}</b> &nbsp; 1-port usable: <b>${canOneport ? "yes" : "no"}</b> &nbsp; 2-port usable: <b>${canTwoport ? "yes" : "no"}</b><br>${verdict}`;
+    }
+    zExp.onInput(draw); draw();
+  })();
+
+  /* ---------- Demo 2: S21 -> impedance converter ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const dB = makeCtrl(ctrls, {label:"Measured |S<sub>21</sub>|", min:-120, max:0, step:1, value:-60, unit:"dB"});
+    const z0 = makeCtrl(ctrls, {label:"Reference Z<sub>0</sub>", min:25, max:100, step:1, value:50, unit:"Ω"});
+
+    function zFromDb(dbVal, Z0) {
+      const s21 = Math.pow(10, dbVal/20);
+      // full formula; guard against s21 -> 1
+      const denom = 1 - s21;
+      if (Math.abs(denom) < 1e-9) return Infinity;
+      return (Z0/2) * (s21/denom);
+    }
+
+    function draw() {
+      const chosenDb = dB.get(), Z0 = z0.get();
+      const Z = zFromDb(chosenDb, Z0);
+
+      const xs = [], ys = [];
+      for (let d = -120; d <= -0.5; d += 0.5) {
+        xs.push(d);
+        const z = zFromDb(d, Z0);
+        ys.push(isFinite(z) && z > 0 ? z : NaN);
+      }
+      const p = new Plot(canvas, {xmin:-120, xmax:0, ymin:1e-6, ymax:1e2, ylog:true,
+        xlabel:"|S21| (dB)", ylabel:"implied |Z| (Ω)"});
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#4fc3f7");
+      p.vline(chosenDb, "#f2b84f", [4,4]);
+
+      out.innerHTML = `S<sub>21</sub> (linear) = <b>${(Math.pow(10,chosenDb/20)).toExponential(2)}</b> &nbsp; |Z| = <b>${eng(Z,"Ω")}</b><br>` +
+        (chosenDb <= -40 ? "Deep attenuation like this is exactly what a healthy sub-mΩ PDN looks like." : "Shallow attenuation — this looks like a higher-impedance DUT, or a poorly-decoupled rail.");
+    }
+    dB.onInput(draw); z0.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"What measurement technique is required to resolve sub-milliohm PDN impedance?",
+     opts:["1-port reflection (S11) on a bench VNA", "2-port shunt-through (S21)", "A standard 4-wire DMM resistance measurement", "A single-ended oscilloscope probe"], a:1,
+     why:"2-port shunt-through converts the tiny PDN impedance into a transmission (S21) measurement, which is far more sensitive at low impedance than a 1-port reflection measurement."},
+    {q:"What fixes the ground-loop error in a shunt-through PDN measurement?",
+     opts:["A higher IF bandwidth", "A common-mode transformer/isolator", "A longer coax cable", "Increasing the VNA source power"], a:1,
+     why:"A coaxial common-mode transformer/isolator breaks the DC ground loop formed by the two cable shields while still passing the RF measurement signal."},
+    {q:"Roughly what dynamic range does 2-port shunt-through provide (dB)?",
+     num:108, tol:6, unit:"dB",
+     why:"2-port shunt-through reaches about 1 mΩ–225 Ω, roughly 108 dB of dynamic range — versus ~66 dB for 1-port."},
+    {q:"What do dedicated power-rail oscilloscope probes provide that a standard probe does not?",
+     opts:["Higher bandwidth only", "Low input noise and a large adjustable DC offset", "Galvanic isolation from the DUT", "Built-in FFT analysis"], a:1,
+     why:"Power-rail probes are optimized for very low noise (roughly 1 mV class) plus a large DC offset range, so a few millivolts of AC ripple on top of a sub-volt DC rail can actually be resolved."},
+    {q:"What are near-field probes primarily used for in PDN measurement?",
+     opts:["Measuring DC resistance", "Spatial mapping of noise across the board", "Generating the stimulus signal", "Calibrating the VNA"], a:1,
+     why:"Near-field probes (scanned by hand or an X-Y stage) map where on the board the noise is worst — finding decoupling gaps or plane-cavity hot spots a single-point measurement would miss."},
+    {q:"What is the correct order of the measurement-simulation correlation loop?",
+     opts:["Measure first, never simulate", "Simulate, measure, then tune the model until they agree, then trust the model for design", "Simulate once and never re-check against hardware", "Measure once at final signoff only"], a:1,
+     why:"The PI engineer's core loop is: simulate the PDN model, measure the real board (impedance + time-domain droop), compare, tune uncertain model elements until they agree, and only then trust the model going forward."}
+  ], "PDN measurement — quick check");
+});
+</script>
+</body>
+</html>

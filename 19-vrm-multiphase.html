@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRMs, Multiphase & Load-Line / AVP — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="19-vrm-multiphase.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part IV · Power Integrity Core</span>
+    <h1>19. VRMs, Multiphase &amp; Load-Line / AVP</h1>
+    <p class="subtitle">Learn how the voltage regulator itself works, why GPU core rails split into a dozen-plus interleaved phases, and why deliberately "mis-regulating" the rail with a load-line buys you twice the usable transient margin.</p>
+
+    <h2>The synchronous buck converter, from scratch</h2>
+    <p>Every rail you've been reading about — the one that has to survive 1st, 2nd, and 3rd droop — comes from somewhere. That somewhere is almost always a <b>synchronous buck converter</b>: the workhorse topology that turns a higher input voltage (12 V from the power supply, say) into the low, high-current voltage a GPU core needs (well under 1 V).</p>
+    <p>A buck converter alternates a node between two switches — a high-side FET connecting it to $V_{in}$, and a low-side FET connecting it to ground — at a fixed switching frequency (typically hundreds of kHz to a few MHz). An inductor and output capacitor filter that switched square wave down into a smooth DC output. The fraction of each switching period spent connected to $V_{in}$ is the <b>duty cycle</b> $D$, and for an ideal lossless buck:</p>
+    <div class="box rule"><span class="box-title">📏 Buck duty cycle</span>
+      $$D = \frac{V_{out}}{V_{in}}$$
+      A 12 V input stepping down to a 0.9 V GPU core rail needs $D = 0.9/12 = 0.075$ — the high-side switch is only on for 7.5% of each cycle.
+    </div>
+    <p>A feedback control loop continuously compares the output voltage to a reference and adjusts the duty cycle to hold the output steady against load changes and input variation — this loop is what turns a raw switching circuit into a "regulator," and its speed (bandwidth) will turn out to be the single most important number in this chapter.</p>
+
+    <h2>Why one phase isn't enough: multiphase VRMs</h2>
+    <p>A GPU core rail might need to deliver 800 A or more. No single inductor, FET pair, or piece of copper wants to carry that current alone — the conduction losses and thermal stress would be enormous, and the inductor's current ripple (and the capacitor bank needed to smooth it) would be huge too. The solution used throughout high-current CPU and GPU VRMs is <b>multiphase</b> operation.</p>
+
+    <div class="box key"><span class="box-title">🔑 Multiphase interleaving</span>
+      Instead of one buck stage, use $N$ identical phases (8–20+ is typical for a modern GPU core rail), each carrying only $I_{load}/N$ of the total current, with their switching waveforms staggered evenly by $360°/N$ around the switching cycle. Three things improve simultaneously:
+      <ul style="margin:6px 0 0 20px; padding:0;">
+        <li>Each phase's FETs and inductor only handle $1/N$ of the current — easier thermal design, cheaper components.</li>
+        <li>The phases' ripple currents partially <b>cancel</b> when summed at the output node, because they arrive at different points in the switching cycle.</li>
+        <li>The <i>effective</i> ripple frequency seen by the output capacitor is $N\times f_{sw}$ — much easier for a fixed amount of output capacitance to filter, and it directly improves how fast the combined VRM can respond to a load transient.</li>
+      </ul>
+    </div>
+
+    <p>The Nvidia hook here is direct and concrete: a B200-class GPU core rail pulling 800+ A at well under a volt is never built from one phase — it's routinely 12, 16, even 20+ phases working in a tightly synchronized, interleaved pattern, often split across multiple controller ICs, precisely because of the current-sharing and ripple-cancellation benefits above.</p>
+
+    <details class="deepdive"><summary>🔬 Deep dive: why interleaving cancels ripple (and why it doesn't cancel perfectly)</summary><div>
+      <p>Each phase's inductor current is (approximately) a triangle wave: it ramps up while its high-side FET is on (for a fraction $D$ of the switching period $T=1/f_{sw}$) and ramps back down for the remaining $(1-D)T$. A triangle wave, like a square wave, is built from a fundamental plus a ladder of harmonics (page 05's Fourier idea reappears here). When you sum $N$ copies of the same waveform shifted by $T/N$ each, every harmonic whose order is <i>not</i> a multiple of $N$ tends to partially or fully cancel in the sum — only harmonics at $N,\,2N,\,3N,\ldots$ times the switching frequency survive strongly. That's exactly why the combined ripple's dominant frequency jumps to $N f_{sw}$: the lower harmonics that survived for a single phase have been cancelled out.</p>
+      <p>The cancellation is <i>not</i> generally perfect for arbitrary duty cycle, and how much ripple current actually cancels depends on both $N$ and $D$ together — in the special case $D=1/N$ (or a multiple of it), the cancellation for that particular $N$ can become especially deep or even complete. In general, don't expect a clean "ripple $\propto 1/N$" law; expect ripple to fall <i>substantially and unevenly</i> as $N$ increases, exactly the pattern the demo below will show you when you sweep the phase-count slider.</p>
+    </div></details>
+
+    <h2>Loop bandwidth: the VRM's speed limit</h2>
+    <p>The control loop that adjusts duty cycle to hold the output steady is itself a feedback system with a finite bandwidth — the frequency below which it can meaningfully respond to changes, and above which it simply can't react fast enough.</p>
+
+    <div class="box rule"><span class="box-title">📏 Typical VRM loop bandwidth</span>
+      Crossover frequency (the loop's effective bandwidth) is typically <b>tens to a few hundred kHz</b> for a multiphase VRM — orders of magnitude slower than the GHz-scale events that create 1st droop, and even much slower than the MHz-scale events behind 2nd droop.
+    </div>
+    <p>This single fact is <i>why</i> the droop hierarchy from the previous page looks the way it does. The 3rd droop — the slow, µs-to-tens-of-µs sag serviced by board bulk capacitors and the VRM itself — sits at sub-MHz frequencies precisely because that's the fastest the VRM's control loop can plausibly respond. Anything faster than that (2nd and especially 1st droop) happens and is largely over before the VRM's feedback loop has even "noticed."</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception: "a faster/better VRM removes the need for decoupling caps"</span>
+      Even an excellent, aggressively-compensated VRM loop tops out in the hundreds of kHz. First and second droop occur on time scales three to five orders of magnitude faster than that. No control loop, however well designed, can out-run the speed of light and the finite inductance between the VRM and the transistor — on-die and package decoupling capacitance are not optional extras, they are the <i>only</i> physically possible fix for the fast droops.
+    </div>
+
+    <h2>Load-line regulation and adaptive voltage positioning (AVP)</h2>
+    <p>Here's a beautifully counter-intuitive design trick. Instead of asking the VRM to hold the rail at a perfectly flat, constant voltage regardless of load current (which sounds like the obviously "better" regulator), deliberately let it droop a controlled, known amount as load current rises — following a programmed straight <b>load line</b>:</p>
+    <p>$$V_{out}(I) = V_{nom} - I \cdot R_{LL}$$</p>
+    <p>where $R_{LL}$ is a designed-in "output resistance" (also called droop resistance), typically implemented by the control loop itself rather than a real physical resistor. This is <b>adaptive voltage positioning (AVP)</b>.</p>
+
+    <div class="box key"><span class="box-title">🔑 Why deliberately drooping helps</span>
+      A fixed-regulation VRM has to sit at the very <i>top</i> of the allowed voltage window at all times, because that's the only way to guarantee maximum headroom for a downward transient droop — but that same choice leaves it with essentially zero headroom for an <i>upward</i> transient overshoot (say, from a sudden load removal). A load-line VRM instead centers its whole operating range inside the window: near the top at light load, near the bottom at heavy load, sloping smoothly in between. Because the DC operating point already "leans into" the direction a transient is likely to push it, both a droop (load step up) and an overshoot (load step down) fit inside the same total window — roughly <b>halving the effective window each individual transient needs</b>, compared to a scheme that must reserve the full window for droop alone while getting no protection against overshoot.
+    </div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — why this saves power too</span>
+      Suppose the allowed voltage window is ±100 mV (200 mV total) around a nominal 0.9 V rail. A fixed-regulation scheme must sit at the top of that window (+100 mV, i.e. 1.0 V) to leave full droop margin — meaning the chip runs, on average, 100 mV higher than it strictly needs to. Since dynamic power scales as $P\propto V^2$, running 100 mV higher on a 0.9 V rail costs roughly $(1.0/0.9)^2 \approx 1.23\times$ the power of running at the true nominal 0.9 V. A load-line design can instead center its average operating point much closer to the true nominal, recovering a meaningful fraction of that power — which is exactly why virtually every modern high-current CPU/GPU VRM uses AVP rather than flat regulation.
+    </div>
+
+    <h2>Transient metrics and loop stability</h2>
+    <p>PI engineers characterize a VRM's dynamic behavior with a standard load-step test: apply a current step of a given size and slew rate (A and A/µs), and measure the resulting droop/overshoot (mV) and the recovery time back to the load-line's steady value. If the control loop has too little <b>phase margin</b> (a measure of how close the loop is to becoming unstable — the same concept as the Q/damping ideas from page 04, viewed through a feedback-control lens), the response rings rather than settling cleanly, exactly like an underdamped RLC step response. Well-designed VRMs are tuned for a clean, lightly-damped or critically-damped recovery: fast enough to reach the load-line quickly, without ringing that could itself trip a protection threshold.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">Multiphase ripple cancellation <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">Each phase's inductor current is a real asymmetric triangle wave (duty cycle set to 15%, matching a 12&nbsp;V→1.8&nbsp;V-class buck), phase-shifted by 360°/N and summed exactly as they combine at the output node. Watch the summed (bold) ripple shrink — often dramatically and a little unevenly — as you add phases, while its ripple frequency climbs toward N×f<sub>sw</sub>.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">Load-line / AVP transient window <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p style="font-size:.92rem; color:var(--text-dim)">The shaded band is the total allowed voltage window (±100 mV). The flat orange line is fixed regulation (pinned at the ceiling for every load current); the sloped purple line is the load-line. Markers show a droop transient (load step up, ending at 100 A) and an overshoot transient (load step down, ending at 0 A) for both schemes — watch fixed regulation's overshoot marker push above the window ceiling while the load-line's stays inside.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ============================================================
+     DEMO 1 — multiphase ripple cancellation
+     Each phase's inductor current is a real asymmetric triangle wave
+     (duty cycle D — rises for D*T, falls for (1-D)*T), phase-shifted by
+     k/N of a switching period, summed across all N phases. This is exact
+     time-domain superposition of real periodic waveforms — no shortcuts.
+  ============================================================ */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const nPhase  = makeCtrl(ctrls, {label:"Number of phases N", min:1, max:20, step:1, value:4, unit:""});
+    const rippleA = makeCtrl(ctrls, {label:"Per-phase ripple amplitude", min:1, max:20, step:1, value:10, unit:"A"});
+    const iLoad   = makeCtrl(ctrls, {label:"Total load current", min:20, max:800, step:10, value:400, unit:"A"});
+
+    const fsw = 500e3;   // fixed switching frequency, 500 kHz per phase
+    const D = 0.15;      // fixed duty cycle (~12V -> 1.8V class buck)
+
+    function triD(x) {
+      x = x - Math.floor(x);
+      return x < D ? (-1 + 2 * x / D) : (1 - 2 * (x - D) / (1 - D));
+    }
+
+    function draw() {
+      const N = nPhase.get();
+      const ampl = rippleA.get();
+      const Iload = iLoad.get();
+      const Iavg = Iload / N;
+
+      const Tsw = 1 / fsw;
+      const Tplot = 2 * Tsw; // show two switching periods
+      const xs = [];
+      const perPhase = [];
+      for (let k = 0; k < N; k++) perPhase.push([]);
+      const ySum = [];
+
+      const nPts = 400;
+      for (let i = 0; i <= nPts; i++) {
+        const t = i / nPts * Tplot;
+        xs.push(t * 1e6); // µs for readability
+        let s = 0;
+        for (let k = 0; k < N; k++) {
+          const iph = Iavg + (ampl / 2) * triD(fsw * t - k / N);
+          perPhase[k].push(iph);
+          s += iph;
+        }
+        ySum.push(s);
+      }
+
+      const yMin = Math.min(Iload - ampl, Math.min(...ySum)) - 2;
+      const yMax = Math.max(Iload + ampl, Math.max(...ySum)) + 2;
+      const p = new Plot(canvas, { xmin: 0, xmax: Tplot * 1e6, ymin: 0, ymax: yMax, xlabel: "time (µs)", ylabel: "current (A)" });
+      p.clear(); p.grid();
+      // faint per-phase traces (skip if too many to keep it legible)
+      const showPhases = Math.min(N, 20);
+      for (let k = 0; k < showPhases; k++) {
+        p.trace(xs, perPhase[k], "rgba(186,104,200,0.35)", 1);
+      }
+      p.trace(xs, ySum, "#4fc3f7", 2.5);
+      p.hline(Iload, "#555", [4, 4]);
+
+      const pkpk = Math.max(...ySum) - Math.min(...ySum);
+      out.innerHTML =
+        `Combined output ripple ≈ <b>${eng(pkpk, "A", 3)}</b> pk-pk (single phase alone: ${eng(ampl, "A", 2)}) &nbsp;|&nbsp; ` +
+        `Effective ripple frequency ≈ <b>${eng(N * fsw, "Hz")}</b> (N × f<sub>sw</sub>, f<sub>sw</sub>=${eng(fsw, "Hz")}) &nbsp;|&nbsp; ` +
+        `Per-phase current ≈ <b>${eng(Iavg, "A", 3)}</b>`;
+    }
+
+    [nPhase, rippleA, iLoad].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ============================================================
+     DEMO 2 — load-line / AVP transient window
+     Static lines: fixed regulation pinned at +Vguard/2 for all I;
+     load-line V(I) = +Vguard/2 - R_LL*I. A dynamic transient component
+     dV_dyn = dI * (1/(2*pi*BW)) / Ceff (a decap-holdup-style estimate —
+     the cap supplies the step for roughly one loop time-constant before
+     the loop's regulation catches up) is subtracted (droop, current step
+     up, ending at Imax) or added (overshoot, current step down, ending
+     at 0) on top of whichever static line is in play.
+  ============================================================ */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const rLL   = makeCtrl(ctrls, {label:"Load-line resistance R<sub>LL</sub>", min:0, max:1, step:0.02, value:0.6, unit:"mΩ"});
+    const dIstep = makeCtrl(ctrls, {label:"Load-step size ΔI", min:5, max:50, step:1, value:30, unit:"A"});
+    const bw    = makeCtrl(ctrls, {label:"VRM loop bandwidth", min:10, max:500, step:10, value:100, unit:"kHz"});
+
+    const Vguard = 0.2;   // total allowed window, ±100 mV
+    const Imax = 100;     // reference max current for this rail (A)
+    const Ceff = 1000e-6; // fixed effective output-cap bank (1 mF)
+
+    function dVdyn(dI, BWkHz) {
+      const BW = BWkHz * 1e3;
+      return dI * (1 / (2 * Math.PI * BW)) / Ceff;
+    }
+
+    function draw() {
+      const R_LL = rLL.get() * 1e-3;
+      const dI = dIstep.get();
+      const BW = bw.get();
+
+      const p = new Plot(canvas, { xmin: 0, xmax: Imax, ymin: -150, ymax: 150, xlabel: "load current (A)", ylabel: "rail deviation (mV)" });
+      p.clear(); p.grid();
+
+      // shaded allowed window as two hlines (band)
+      p.hline(Vguard / 2 * 1000, "#666", [2, 2]);
+      p.hline(-Vguard / 2 * 1000, "#666", [2, 2]);
+
+      // static lines
+      const xs = [], yFixed = [], yLL = [];
+      for (let i = 0; i <= 100; i++) {
+        const I = i / 100 * Imax;
+        xs.push(I);
+        yFixed.push(Vguard / 2 * 1000);
+        yLL.push((Vguard / 2 - R_LL * I) * 1000);
+      }
+      p.trace(xs, yFixed, "#ffb74d", 2.5);
+      p.trace(xs, yLL, "#ba68c8", 2.5);
+
+      // Two transients, both referencing the same pair of currents I_low = Imax-dI, I_high = Imax:
+      //  droop:     step UP,   I_low -> I_high (ends at Imax)
+      //  overshoot: step DOWN, I_high -> I_low (ends at Imax-dI, NOT zero, so load-line's
+      //             static value there is meaningfully below the ceiling)
+      const Ilow = Imax - dI;
+      const droopFixed = (Vguard / 2 - dVdyn(dI, BW)) * 1000;
+      const droopLL = (Vguard / 2 - R_LL * Imax - dVdyn(dI, BW)) * 1000;
+      const overFixed = (Vguard / 2 + dVdyn(dI, BW)) * 1000;
+      const overLL = (Vguard / 2 - R_LL * Ilow + dVdyn(dI, BW)) * 1000;
+
+      // connector segments (static value -> excursion) at their respective currents
+      p.trace([Imax, Imax], [Vguard / 2 * 1000, droopFixed], "rgba(255,183,77,0.6)", 1.5);
+      p.trace([Imax, Imax], [(Vguard / 2 - R_LL * Imax) * 1000, droopLL], "rgba(186,104,200,0.6)", 1.5);
+      p.trace([Ilow, Ilow], [Vguard / 2 * 1000, overFixed], "rgba(255,183,77,0.6)", 1.5);
+      p.trace([Ilow, Ilow], [(Vguard / 2 - R_LL * Ilow) * 1000, overLL], "rgba(186,104,200,0.6)", 1.5);
+
+      p.label(Imax * 0.4, Vguard / 2 * 1000 + 12, "fixed (ceiling, all I)", "#ffb74d");
+      p.label(Imax * 0.05, -Vguard / 2 * 1000 - 14, "load-line", "#ba68c8");
+
+      const fmtExceeds = v => v > Vguard / 2 * 1000 || v < -Vguard / 2 * 1000
+        ? " <span style='color:var(--bad)'>(outside window!)</span>" : "";
+      out.innerHTML =
+        `Droop (${Ilow.toFixed(0)}→${Imax} A) — fixed: <b>${droopFixed.toFixed(1)} mV</b>${fmtExceeds(droopFixed)}, load-line: <b>${droopLL.toFixed(1)} mV</b>${fmtExceeds(droopLL)} &nbsp;|&nbsp; ` +
+        `Overshoot (${Imax}→${Ilow.toFixed(0)} A) — fixed: <b>${overFixed.toFixed(1)} mV</b>${fmtExceeds(overFixed)}, load-line: <b>${overLL.toFixed(1)} mV</b>${fmtExceeds(overLL)} &nbsp;|&nbsp; ` +
+        `Window: ±${(Vguard / 2 * 1000).toFixed(0)} mV`;
+    }
+
+    [rLL, dIstep, bw].forEach(c => c.onInput(draw));
+    draw();
+  })();
+
+  /* ---- quiz ---- */
+  renderQuiz("quiz1", [
+    {q:"In a synchronous buck converter, the duty cycle D sets:",
+     opts:["The switching frequency","Vout/Vin","The number of phases","The output capacitance"], a:1,
+     why:"For an ideal lossless buck, $D = V_{out}/V_{in}$."},
+    {q:"Multiphase VRMs are used mainly to:",
+     opts:["Increase the output voltage","Split current across phases, cancel ripple, and improve transient response","Eliminate the need for any output capacitance","Reduce the switching frequency to zero"], a:1,
+     why:"Interleaving N phases shares the current load-wise, causes partial-to-strong ripple cancellation at the output node, and raises the effective ripple frequency to N×f_sw, improving transient response."},
+    {q:"A GPU core rail draws 800 A total across 16 interleaved phases. What is the per-phase current?",
+     num:50, tol:5, unit:"A",
+     why:"$I_{phase} = 800\\text{ A}/16 = 50$ A."},
+    {q:"A typical VRM control-loop bandwidth (crossover frequency) is on the order of:",
+     opts:["Single Hz","Tens to a few hundred kHz","Several GHz","Exactly the switching frequency, always"], a:1,
+     why:"Multiphase VRM loops typically cross over in the tens-to-hundreds-of-kHz range — far slower than 1st/2nd droop events."},
+    {q:"Load-line regulation (AVP) works by:",
+     opts:["Keeping Vout perfectly flat regardless of load","Deliberately dropping Vout in proportion to load current so the rail is centered in its window","Increasing Vout as load current rises","Disabling feedback control entirely"], a:1,
+     why:"AVP programs $V_{out}(I)=V_{nom}-I\\cdot R_{LL}$, centering the operating point so both droop and overshoot transients fit inside the allowed window."},
+    {q:"Which droop (from the droop hierarchy) does the VRM's own control loop directly service?",
+     opts:["The 1st (fastest) droop","The 2nd droop","The 3rd (slowest) droop","None — the VRM never helps with droop"], a:2,
+     why:"The VRM loop's sub-MHz bandwidth means it can only meaningfully respond to the slow 3rd droop; 1st and 2nd droop are handled by on-die and package decoupling capacitance."},
+    {q:"A buck converter steps 12 V down to 0.9 V. What duty cycle is required?",
+     num:0.075, tol:0.01, unit:"",
+     why:"$D = V_{out}/V_{in} = 0.9/12 = 0.075$."}
+  ], "Check yourself: VRMs, multiphase & load-line");
+});
+</script>
+</body>
+</html>

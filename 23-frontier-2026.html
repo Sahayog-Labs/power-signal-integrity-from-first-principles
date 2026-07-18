@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026 Frontier: Backside Power, IVR & AI di/dt — PI/SI Course</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="23-frontier-2026.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">Part VI · Frontier &amp; Career</span>
+    <h1>23. 2026 Frontier: Backside Power, IVR &amp; AI di/dt</h1>
+    <p class="subtitle">By the end of this page you can explain backside power delivery, integrated/vertical voltage regulation, the kW-GPU I²R economics driving them, and why AI training workloads create di/dt events that now matter all the way from the die to the power grid.</p>
+
+    <h2>Why the frontier keeps moving</h2>
+    <p>Every technique in this course — target impedance, decoupling, droop hierarchy, VRM design — was built to service currents in the hundreds of amps. AI accelerators blew past that years ago and kept going. You already know the anchor numbers: an H100 draws roughly 700 W; a B200-class GPU draws 1,000–1,200 W on a core rail near 0.85–0.9 V, which is 800+ amps through 15–25 power rails on a 24–32-layer board, with a PDN target under 0.1 mΩ from DC to 100 MHz. The next generation pushes further still: Nvidia's Rubin-class GPUs are projected around <strong>3,286 A at 0.7 V</strong> — roughly 3× the current of an H100. Classical lateral power delivery — copper planes carrying current sideways from the board edge to the die — starts to fail physically at these currents: you simply run out of copper cross-section and board layers before you run out of amps to deliver. This page covers the four families of techniques the industry is deploying in 2025–2026 to keep up, and closes the loop back to the I²R math from page 1 and 18.</p>
+
+    <h2>Backside power delivery (BSPDN)</h2>
+    <div class="box key"><span class="box-title">🔑 Key idea — move power off the frontside</span>
+      For sixty years, chips have routed <em>both</em> signal wiring and power delivery on the same side of the silicon (the "frontside," where transistors and their metal stack sit). Backside power delivery flips this: power rails are built into a separate metal stack on the <strong>back</strong> of the thinned wafer, contacting the transistor layer from behind. This frees the entire frontside metal stack for signal routing (less congestion, shorter/faster interconnect) while giving power delivery its own dedicated, wide, low-resistance path with far less routing competition.</div>
+    <p>There are three implementations, ranked by how directly they contact the transistor and how much benefit they deliver: a <strong>buried power rail</strong> (a power line embedded low in the frontside stack, modest win), a <strong>power via</strong> (a via punched from the backside up into the frontside metal, more direct), and — the strongest form — a <strong>backside contact directly to the source/drain</strong> of the transistor itself, skipping the frontside stack almost entirely for power. Intel's <strong>PowerVia</strong> (built on the 18A process node) was the first commercially shipped BSPDN implementation, debuting in the Clearwater Forest server chip announced at Hot Chips 2025. TSMC's competing approach, the <strong>A16 "Super Power Rail,"</strong> goes straight to backside source/drain contact on gate-all-around (GAA) nanosheet transistors, with production targeted for the second half of 2026.</p>
+    <p>The benefits are consistent across implementations: a few percent of clock-frequency headroom (less IR drop means more voltage margin at a given frequency), 5–10%+ better area/routing density, and — the reason it belongs in a PI course — <strong>meaningfully lower IR drop and dynamic droop</strong>, because the power path is shorter, wider, and no longer shares real estate with signal routing. The cost is thermal: the transistor layer is now sandwiched between the frontside signal stack and the backside power stack, and that buried position makes it measurably harder to extract heat — an electro-thermal coupling problem that echoes the 3D-IC discussion from page 20.</p>
+
+    <div class="box warn"><span class="box-title">⚠️ Misconception — "backside power is just for area, not for PI"</span>
+      BSPDN is frequently framed purely as a density/routing-congestion play, but the shorter, wider, dedicated power path is directly a PI improvement: less series resistance and inductance from VRM to transistor means lower static IR drop and a stiffer PDN for the first-droop timescale. The area win and the PI win come from the same physical change.</div>
+
+    <h2>Integrated and vertical voltage regulation (IVR / FIVR / VPD)</h2>
+    <p>A second, complementary lever is to stop converting voltage far away and start converting it <em>right next to the load</em>. Every stage of series inductance between a voltage regulator and the die — board traces, package balls, package planes — turns a fast load-current step into an $L\,di/dt$ voltage sag (this is exactly the 2nd/3rd droop mechanism from page 18). Shrinking that "last inch" is the whole motivation behind integrated voltage regulators.</p>
+    <p>Intel has shipped <strong>FIVR</strong> (fully integrated voltage regulator) since the Haswell generation: an on-package/on-die regulator switching at 140 MHz or higher, using air-core or package-embedded inductors, enabling fast per-domain dynamic voltage/frequency scaling (DVFS). For AI accelerators the same idea is being pushed much further and to much higher current. <strong>Empower Semiconductor's</strong> Crescendo system-in-package integrates magnetics directly beside the die, scaling to 2,600+ amps peak — a big enough deal that Analog Devices acquired Empower for roughly $1.5 billion in May 2026. <strong>PowerLattice's</strong> "Rainier" architecture goes a step further with a monolithic vertical silicon die carrying on-die magnetic inductors delivering roughly 5 A/mm² per chiplet, low-hundreds-of-micron in height, meant to be ganged in parallel across a die's power domains; the company claims over 50% reduction in <em>effective</em> compute power (i.e., far less of the delivered power is lost to conversion and PDN inefficiency). Marvell's PIVR (package-integrated voltage regulator) targets the same space.</p>
+    <p>Related to on-package regulation is <strong>vertical power delivery (VPD)</strong>: instead of routing current laterally across the PCB to the die's edge, current flows <strong>vertically</strong> — PCB → package substrate → die — through backside/land-side regulator modules, dense TSVs, and copper pillars. This is the geometry change that makes thousands of amps physically deliverable at all: lateral copper pours simply run out of cross-section long before you reach 3,000+ A, but a vertical stack of low-inductance, wide-area contacts can.</p>
+
+    <div class="box rule"><span class="box-title">📏 Rule of thumb — 48 V beats 12 V by 16×</span>
+      Distribution loss is $I^2R$, and for a fixed delivered power $P$, current scales as $I=P/V$. Going from a 12 V bus to a 48 V bus (4× the voltage) cuts current by 4× and therefore cuts $I^2R$ loss by $4^2=16\times$ for the same wire/plane resistance. This is why data-center power distribution is migrating toward <strong>48 V → 12 V → sub-1 V core</strong> cascades, with the final 12 V-to-core conversion increasingly happening <em>on the package itself</em> (e.g. Vicor's factorized power modules) rather than on the motherboard — combining the VPD geometry win with the 48 V distribution win.</div>
+
+    <div class="box worked"><span class="box-title">✏️ Worked example — 3× the current is 9× the loss</span>
+      Take a 200 µΩ section of PDN resistance (a plausible combined via/plane/bump resistance from VRM to die for one rail). At H100-class current (~1,000 A):
+      $$P_{loss} = I^2R = (1000)^2 \times 200\times10^{-6} = 200\ \text{W}$$
+      At Rubin-class current (~3,000 A, 3× H100), through the <em>same</em> resistance:
+      $$P_{loss} = (3000)^2 \times 200\times10^{-6} = 1{,}800\ \text{W}$$
+      That's a $3^2=9\times$ increase in dissipated power for a 3× increase in current — pure Ohm's-law arithmetic, and the single biggest reason the industry can't just "scale up the old PDN": at these currents, doing nothing new means burning kilowatts in copper alone. It's also the direct economic case for every technique on this page: a 5 kW-class GPU on a conventional motherboard VRM chain can end up delivering as little as ~42% of drawn wall power as useful compute (roughly 8.3 kW in, 3.5 kW of that actually computing), with I²R losses around 2.2 kW and voltage-guard-band waste around 1.5 kW. Because dynamic power scales as $V^2$, every extra millivolt of droop guard-band (typically ~200 mV) needed to protect against worst-case transients costs roughly 1.6× more power than a tighter, better-measured/simulated margin would.</div>
+
+    <h2>AI workload di/dt — from the die to the grid</h2>
+    <p>Everything above addresses <em>steady</em> high current. AI training workloads add a second, distinct problem: <strong>correlated, cluster-wide transients</strong>. Large-scale training uses bulk-synchronous execution — thousands of GPUs compute, then hit an all-reduce communication barrier, then compute again — which means their power draw swings between "flat out" and "mostly idle" <em>in near-perfect lockstep</em> across an entire cluster. A single GPU's power step is a PI problem for its own PDN (first/second/third droop, page 18); thousands of GPUs stepping together is a power-<em>system</em> problem, producing correlated transients of tens to hundreds of megawatts at the scale of a data-center campus. A GB200 NVL72 rack alone draws on the order of 120 kW, and racks are heading toward the hundreds-of-kW-to-megawatt range as Rubin-era GPUs (projected 1.8–3.6 kW+ each) roll out. If a cluster's swing frequency happens to land near a resonance in the site's electrical infrastructure or even the local grid/turbine dynamics, the consequences escalate from "annoying droop" to "genuine grid stability event."</p>
+    <div class="box warn"><span class="box-title">⚠️ Workload di/dt is now a first-class design constraint</span>
+      It's tempting to think of di/dt purely as a chip-level PDN concern (page 18) solved by decoupling capacitors. At AI-cluster scale it is also a facilities and grid-interaction problem, and the mitigations span the entire stack: on-die <strong>adaptive/stretched clocking</strong> (detect the start of a droop event and briefly stretch the clock period to ride it out), OS/firmware-level power governors, dedicated power-smoothing hardware, software-level "valley filling" (deliberately staggering or smoothing compute across a cluster instead of letting it swing in lockstep), and gradual power-ramp/capping policies during known transition points (e.g., checkpoint boundaries). A PI engineer's job no longer stops at the package edge.</div>
+
+    <p>The same 3D-IC and chiplet themes from page 20 recur here at the frontier: as UCIe-connected chiplets and HBM stacks push more current through shared TSVs and 3D current paths, the PI problem becomes explicitly <strong>electro-thermal</strong> — a thermal gradient changes local copper resistance, which changes the IR-drop map, which changes local heating, in a feedback loop that can only be analyzed with coupled chip-package-board-thermal co-simulation, never a single siloed tool. Co-packaged optics (moving high-speed I/O to the package edge to save SerDes power) is part of the same broader trend of pushing more function — and more current — into an ever-denser package footprint.</p>
+
+    <!-- ============ demo 1 ============ -->
+    <div class="demo">
+      <div class="demo-head">48 V vs 12 V distribution loss <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo1" height="340"></canvas>
+        <div class="controls" id="demo1-controls"></div>
+        <div class="readout" id="demo1-readout"></div>
+      </div>
+    </div>
+    <p>Slide delivered power up toward 5 kW and watch the 12 V bus current — and its $I^2R$ loss — grow far faster than the 48 V bus's. The bars make the 16× rule visible directly: same power, same distribution resistance, wildly different waste.</p>
+
+    <!-- ============ demo 2 ============ -->
+    <div class="demo">
+      <div class="demo-head">kW-GPU PDN loss &amp; droop-guard-band scaler <span class="demo-tag">interactive</span></div>
+      <div class="demo-body">
+        <canvas id="demo2" height="340"></canvas>
+        <div class="controls" id="demo2-controls"></div>
+        <div class="readout" id="demo2-readout"></div>
+      </div>
+    </div>
+    <p>Sweep core current from H100-class up past Rubin-class and watch $I^2R$ loss rise quadratically — the markers show exactly where H100, B200, and Rubin sit on that curve. Then raise the guard-band slider and see how much extra $V^2$-scaled power a wider droop margin costs.</p>
+
+    <h2>Check yourself</h2>
+    <div id="quiz1"></div>
+
+  </div></main>
+</div>
+
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---------- Demo 1: 48V vs 12V distribution loss ---------- */
+  (function () {
+    const canvas = document.getElementById("demo1");
+    const ctrls  = document.getElementById("demo1-controls");
+    const out    = document.getElementById("demo1-readout");
+
+    const power = makeCtrl(ctrls, {label:"Delivered power P", min:100, max:5000, step:10, value:1000, unit:"W"});
+    const rSec  = makeCtrl(ctrls, {label:"Distribution resistance R", min:0.5, max:50, step:0.5, value:10, unit:"mΩ"});
+
+    function draw() {
+      const P = power.get(), R = rSec.get() * 1e-3; // ohms
+      const I12 = P / 12, I48 = P / 48;
+      const loss12 = I12*I12*R, loss48 = I48*I48*R;
+      const ratio = loss12 / loss48;
+
+      const p = new Plot(canvas, {xmin:0, xmax:2, ymin:0, ymax:Math.max(loss12, loss48) * 1.2,
+        xlabel:"bus voltage", ylabel:"I²R loss (W)"});
+      p.clear(); p.grid([{v:0.5,s:"12 V"},{v:1.5,s:"48 V"}], undefined);
+      const bars = [[0.5, loss12, "#f26b6b"], [1.5, loss48, "#66d19e"]];
+      for (const [x, y, color] of bars) {
+        const xs = [x - 0.35, x - 0.35, x + 0.35, x + 0.35];
+        const ys = [0, y, y, 0];
+        p.trace(xs, ys, color, 6);
+      }
+      out.innerHTML = `12 V: I = <b>${eng(I12,"A")}</b>, loss = <b>${eng(loss12,"W")}</b> &nbsp;|&nbsp; 48 V: I = <b>${eng(I48,"A")}</b>, loss = <b>${eng(loss48,"W")}</b><br>Loss ratio (12 V / 48 V) = <b>${ratio.toFixed(1)}×</b> (theory: 16×)`;
+    }
+    power.onInput(draw); rSec.onInput(draw); draw();
+  })();
+
+  /* ---------- Demo 2: kW-GPU PDN loss & droop scaler ---------- */
+  (function () {
+    const canvas = document.getElementById("demo2");
+    const ctrls  = document.getElementById("demo2-controls");
+    const out    = document.getElementById("demo2-readout");
+
+    const cur   = makeCtrl(ctrls, {label:"Core current I", min:500, max:3500, step:10, value:1000, unit:"A"});
+    const rSec  = makeCtrl(ctrls, {label:"PDN section resistance R", min:50, max:500, step:5, value:200, unit:"µΩ"});
+    const vcore = makeCtrl(ctrls, {label:"Core voltage V", min:0.6, max:0.9, step:0.01, value:0.8, unit:"V"});
+    const guard = makeCtrl(ctrls, {label:"Droop guard-band", min:100, max:300, step:5, value:200, unit:"mV"});
+
+    const MARKERS = [ {name:"H100", I:1000}, {name:"B200", I:1100}, {name:"Rubin", I:3286} ];
+
+    function draw() {
+      const I = cur.get(), R = rSec.get() * 1e-6, V = vcore.get(), gb = guard.get() * 1e-3;
+
+      const iMax = 3600;
+      const xs = [], ys = [];
+      for (let i = 0; i <= iMax; i += 20) { xs.push(i); ys.push(i*i*R); }
+      const yMax = Math.max(...ys, I*I*R) * 1.15;
+
+      const p = new Plot(canvas, {xmin:0, xmax:iMax, ymin:0, ymax:yMax,
+        xlabel:"core current (A)", ylabel:"I²R loss (W)"});
+      p.clear(); p.grid();
+      p.trace(xs, ys, "#4fc3f7");
+      p.vline(I, "#f2b84f", [4,4]);
+
+      for (const m of MARKERS) {
+        p.label(m.I, m.I*m.I*R + yMax*0.04, m.name, "#a8b4cc");
+      }
+
+      const lossHere = I*I*R;
+      const irDrop = I*R;
+      // guard-band power penalty: extra power needed because dynamic power ~ V^2,
+      // guard band raises the required nominal V by gb to keep worst-case droop above floor
+      const Vguarded = V + gb;
+      const penaltyFrac = (Vguarded*Vguarded - V*V) / (V*V);
+      const P_nominal = V * I;
+      const guardPenaltyW = P_nominal * penaltyFrac;
+
+      out.innerHTML = `I²R loss @ ${eng(I,"A")}: <b>${eng(lossHere,"W")}</b> &nbsp; static IR drop: <b>${eng(irDrop,"V")}</b> (${(100*irDrop/V).toFixed(1)}% of rail)<br>` +
+        `Guard-band (${guard.get()} mV) power penalty (∝V²): <b>${eng(guardPenaltyW,"W")}</b> on top of ${eng(P_nominal,"W")} nominal`;
+    }
+    cur.onInput(draw); rSec.onInput(draw); vcore.onInput(draw); guard.onInput(draw); draw();
+  })();
+
+  /* ---------- quiz ---------- */
+  renderQuiz("quiz1", [
+    {q:"Backside power delivery (BSPDN) mainly improves which pair of things?",
+     opts:["IR drop and routing density, at a thermal-extraction cost", "Only clock frequency, with no other tradeoff", "Only cost, with no PI benefit", "Signal integrity only, unrelated to power"], a:0,
+     why:"BSPDN moves power off the frontside metal stack, giving a shorter/wider dedicated power path (lower IR drop, less routing congestion) at the cost of harder heat extraction since the transistor layer is now sandwiched between two metal stacks."},
+    {q:"Going from 1,000 A to 3,000 A through the same PDN resistance multiplies I²R loss by about how much?",
+     num:9, tol:0.5,
+     why:"I²R loss scales with the square of current; 3× current gives 3² = 9× the loss for the same resistance."},
+    {q:"What is the approximate I²R loss for 3,000 A through a 200 µΩ PDN section (W)?",
+     num:1800, tol:150, unit:"W",
+     why:"P = I²R = (3000)² × 200×10⁻⁶ = 9,000,000 × 0.0002 = 1,800 W."},
+    {q:"Roughly how much does moving distribution from 12 V to 48 V cut I²R loss, for the same delivered power and wire resistance?",
+     opts:["2×", "4×", "16×", "It has no effect"], a:2,
+     why:"Current scales as I=P/V, so 4× the voltage gives 1/4 the current and (1/4)² = 1/16 the I²R loss — a 16× reduction."},
+    {q:"What is the central idea behind FIVR / IVR for AI accelerators?",
+     opts:["Move the voltage regulator onto the package or die to shrink the 'last inch' of series inductance", "Replace all decoupling capacitors with resistors", "Increase the VRM's output impedance deliberately", "Move the regulator further from the load for better cooling"], a:0,
+     why:"Integrated/vertical voltage regulation collapses the last inch of series L between the regulator and the load, cutting both I²R and L·di/dt droop — the whole motivation for on-package/on-die conversion at AI-class currents."},
+    {q:"What risk does correlated di/dt across an AI training cluster create?",
+     opts:["It only affects a single GPU's local decoupling caps", "It can excite resonances in the site's electrical infrastructure or the grid/turbine dynamics", "It has no effect above the rack level", "It only matters for signal integrity, not power"], a:1,
+     why:"Bulk-synchronous training makes thousands of GPUs swing power in near-lockstep, producing tens-to-hundreds-of-MW correlated transients that can interact with grid/turbine resonances if the swing frequency lands near them."},
+    {q:"TSMC's A16 'Super Power Rail' backside power technology is targeted for production when?",
+     opts:["2H 2024", "1H 2025", "2H 2026", "2030"], a:2,
+     why:"TSMC's A16 node with backside source/drain contact ('Super Power Rail') on GAA nanosheet transistors is targeted for production in the second half of 2026."}
+  ], "2026 frontier — quick check");
+});
+</script>
+</body>
+</html>

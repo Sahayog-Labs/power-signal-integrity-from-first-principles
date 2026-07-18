@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power &amp; Signal Integrity — From First Principles</title>
+<link rel="stylesheet" href="assets/course.css">
+</head>
+<body data-page="index.html">
+<div id="layout">
+  <main id="content"><div class="inner">
+
+    <span class="kicker">⚡ Interactive Course</span>
+    <h1>Power &amp; Signal Integrity — From First Principles</h1>
+    <p class="subtitle">From high-school physics to a working power-integrity engineer, one interactive page at a time.</p>
+
+    <p><b>Power integrity (PI)</b> is the discipline of keeping a chip's supply-voltage rails quiet and within spec while the silicon draws enormous, violently changing currents. <b>Signal integrity (SI)</b> is the discipline of getting bits across an interconnect — a trace, a via, a cable, a package — without the analog reality of the channel destroying them. They are two halves of the same physics: impedance, inductance, capacitance, resonance, and the inescapable fact that every signal and every ampere of supply current flows in a closed loop.</p>
+
+    <p>This course trains you toward a specific destination: a <b>power-integrity engineer role at a leading AI-hardware company</b>. PI is the primary, deepest track here. But SI comes first, deliberately — PI reuses everything SI teaches: the meaning of impedance, the physics of L and C, resonance and Q, transmission lines, and return paths. That is exactly how the canonical textbooks (Bogatin; Smith &amp; Bogatin) sequence it, and it is how we sequence it too.</p>
+
+    <p>Why this matters now: a modern AI GPU like Nvidia's B200 draws <b>800+ amperes at under one volt</b>, with a power-delivery network required to stay below <b>0.1 milliohms from DC to 100 MHz</b>. The Rubin generation pushes past 3,000 A. At these currents, power delivery — not transistor speed — is a first-class limiter of compute. Power integrity has quietly become one of the most consequential jobs in the industry.</p>
+
+    <div class="box key"><span class="box-title">🔑 How to use this course</span>
+      Work the pages in order — each builds on the last. Every page has <b>interactive demos</b> (drag the sliders; the plots compute real physics live) and a self-graded <b>quiz</b>. All math is built from scratch, starting at high-school algebra. Long derivations sit in collapsible 🔬 deep-dive panels — optional on a first pass, gold on a second. The final page is an <b>Interview Gauntlet</b> that tests job-readiness against real PI/SI interview themes.</div>
+
+    <div class="box rule"><span class="box-title">📏 What you'll be able to do by the end</span>
+      Derive a target impedance and defend it. Build and read a PDN impedance model. Explain the 1st/2nd/3rd droop hierarchy and which capacitor tier services each. Select and place decoupling capacitors — and avoid anti-resonance. Compute reflections and pick terminations. Read an eye diagram and a bathtub curve. Explain what a VRM's loop bandwidth can and cannot fix. Speak fluently to the themes cutting-edge PI interviews actually probe.</div>
+
+    <h2>Part I — Foundations</h2>
+    <div class="card-grid">
+      <a class="card" href="01-charge-current-voltage.html"><span class="card-num">Part I · 01</span><div class="card-title">Charge, Current, Voltage &amp; Ohm</div><div class="card-desc">Electricity from scratch: charge, current as a closed loop, voltage as energy per charge, Ohm's law, KVL/KCL — and why a 1.1 kW GPU at 0.9 V is a 1,200 A problem.</div></a>
+      <a class="card" href="02-complex-numbers-phasors.html"><span class="card-num">Part I · 02</span><div class="card-title">Complex Numbers &amp; Phasors</div><div class="card-desc">The math that turns calculus into algebra: j, Euler's formula, and phasors — plus the strict limits of where they apply.</div></a>
+      <a class="card" href="03-capacitors-inductors.html"><span class="card-num">Part I · 03</span><div class="card-title">Capacitors &amp; Inductors</div><div class="card-desc">Energy storage in fields, i = C dv/dt and v = L di/dt, impedance vs frequency — the two components all of SI/PI is built from.</div></a>
+      <a class="card" href="04-rlc-resonance-q.html"><span class="card-num">Part I · 04</span><div class="card-title">RLC Resonance, Damping &amp; Q</div><div class="card-desc">Why L and C together ring, what Q means, and why every impedance peak you'll ever fight is an RLC story.</div></a>
+      <a class="card" href="05-fourier-bandwidth-db.html"><span class="card-num">Part I · 05</span><div class="card-title">Fourier, Bandwidth &amp; Decibels</div><div class="card-desc">Square waves as sums of sines, bandwidth = 0.35/t<sub>rise</sub>, and dB fluency — the bridge from digital thinking to frequency-domain engineering.</div></a>
+    </div>
+
+    <h2>Part II — The Interconnect</h2>
+    <div class="card-grid">
+      <a class="card" href="06-lumped-vs-distributed.html"><span class="card-num">Part II · 06</span><div class="card-title">Lumped vs Distributed &amp; T-Lines</div><div class="card-desc">The hinge of all signal integrity: when a wire stops being a wire and becomes a transmission line with Z₀ = √(L/C).</div></a>
+      <a class="card" href="07-reflections-termination.html"><span class="card-num">Part II · 07</span><div class="card-title">Reflections &amp; Termination</div><div class="card-desc">Γ = (Z_L−Z₀)/(Z_L+Z₀), bounce diagrams, ringing, and the termination strategies that tame them.</div></a>
+      <a class="card" href="08-lossy-lines.html"><span class="card-num">Part II · 08</span><div class="card-title">Lossy Lines: Skin &amp; Dielectric</div><div class="card-desc">Skin effect, dielectric loss, surface roughness — why edges arrive rounded and eyes close with channel length.</div></a>
+      <a class="card" href="09-crosstalk-return-paths.html"><span class="card-num">Part II · 09</span><div class="card-title">Crosstalk &amp; Return Paths</div><div class="card-desc">NEXT/FEXT coupling physics, the 3W rule, and why return current hugs the trace above it — until a plane split ruins everything.</div></a>
+      <a class="card" href="10-differential-sparameters.html"><span class="card-num">Part II · 10</span><div class="card-title">Differential &amp; S-Parameters</div><div class="card-desc">Differential pairs, odd/even modes, mode conversion, and the S-parameter language every datasheet and VNA speaks.</div></a>
+    </div>
+
+    <h2>Part III — High-Speed Links</h2>
+    <div class="card-grid">
+      <a class="card" href="11-eye-jitter-ber.html"><span class="card-num">Part III · 11</span><div class="card-title">Eye Diagrams, Jitter &amp; BER</div><div class="card-desc">Reading eyes, RJ/DJ decomposition, bathtub curves, and what "10⁻¹² BER" actually demands of a link.</div></a>
+      <a class="card" href="12-equalization-pam4.html"><span class="card-num">Part III · 12</span><div class="card-title">Equalization &amp; PAM4</div><div class="card-desc">CTLE, FFE, DFE — how modern SerDes reopen a closed eye — and the PAM4 bargain behind 112G/224G lanes.</div></a>
+      <a class="card" href="13-vias-stackup-packaging.html"><span class="card-num">Part III · 13</span><div class="card-title">Vias, Stackup &amp; Packaging</div><div class="card-desc">Via stubs and their quarter-wave notches, backdrilling, stackup design, and the package as part of the channel.</div></a>
+      <a class="card" href="14-modern-standards.html"><span class="card-num">Part III · 14</span><div class="card-title">Modern Standards &amp; Interfaces</div><div class="card-desc">PCIe 6/7, 224G SerDes, DDR5/LPDDR5X, HBM3E/HBM4, UCIe — and the COM/IBIS-AMI machinery that signs channels off.</div></a>
+    </div>
+
+    <h2>Part IV — Power Integrity Core</h2>
+    <div class="card-grid">
+      <a class="card" href="15-pdn-target-impedance.html"><span class="card-num">Part IV · 15</span><div class="card-title">PDN &amp; Target Impedance</div><div class="card-desc">The central idea of PI: Z_target = ΔV/I_transient, why it must hold across frequency, and its modern critiques.</div></a>
+      <a class="card" href="16-decoupling-caps.html"><span class="card-num">Part IV · 16</span><div class="card-title">Decoupling Caps &amp; Anti-Resonance</div><div class="card-desc">ESR, ESL, SRF, mounting inductance — and the anti-resonance peak that appears when capacitors gang up wrong.</div></a>
+      <a class="card" href="17-planes-cavities.html"><span class="card-num">Part IV · 17</span><div class="card-title">Planes, Cavities &amp; Sculpting</div><div class="card-desc">Power/ground planes as capacitors, transmission lines, and resonant cavities — and how to sculpt a flat PDN impedance.</div></a>
+      <a class="card" href="18-ir-drop-droop.html"><span class="card-num">Part IV · 18</span><div class="card-title">IR Drop &amp; the Droop Hierarchy</div><div class="card-desc">Static IR drop, L·di/dt, and the 1st/2nd/3rd droop hierarchy — which stage of the PDN answers which time scale.</div></a>
+      <a class="card" href="19-vrm-multiphase.html"><span class="card-num">Part IV · 19</span><div class="card-title">VRMs, Multiphase &amp; Load-Line</div><div class="card-desc">Buck converters, multiphase interleaving, loop bandwidth, and adaptive voltage positioning — the PDN's slowest, strongest stage.</div></a>
+      <a class="card" href="20-chip-package-board.html"><span class="card-num">Part IV · 20</span><div class="card-title">Chip–Package–Board PDN</div><div class="card-desc">The full hierarchy from VRM to transistor: board planes, package, C4 bumps, on-die grid and decap — one ecosystem, one impedance.</div></a>
+    </div>
+
+    <h2>Part V — The Working Engineer</h2>
+    <div class="card-grid">
+      <a class="card" href="21-simulation-tools.html"><span class="card-num">Part V · 21</span><div class="card-title">Simulation Tools &amp; Workflow</div><div class="card-desc">The real toolchain: Ansys SIwave/HFSS/RedHawk-SC, Cadence Sigrity/Clarity/Voltus, Keysight ADS — who uses what, where, and why.</div></a>
+      <a class="card" href="22-pdn-measurement.html"><span class="card-num">Part V · 22</span><div class="card-title">PDN Measurement: VNA &amp; Scopes</div><div class="card-desc">Measuring sub-milliohm impedance: 2-port shunt-through, the ground-loop trap, rail-noise scoping, and model-to-lab correlation.</div></a>
+    </div>
+
+    <h2>Part VI — Frontier &amp; Career</h2>
+    <div class="card-grid">
+      <a class="card" href="23-frontier-2026.html"><span class="card-num">Part VI · 23</span><div class="card-title">2026 Frontier: Power Delivery</div><div class="card-desc">Backside power delivery, integrated and vertical voltage regulators, kW-class GPUs, AI-workload di/dt at datacenter scale, 3D-IC co-design.</div></a>
+      <a class="card" href="24-career-power-integrity.html"><span class="card-num">Part VI · 24</span><div class="card-title">Career: The Power-Integrity Role</div><div class="card-desc">What the job actually requires — skills matrix, tools checklist, study roadmap, and how to prepare for the interview loop.</div></a>
+    </div>
+
+    <h2>Final Boss</h2>
+    <div class="card-grid">
+      <a class="card" href="25-interview-quiz.html"><span class="card-num">Final · 25</span><div class="card-title">🏆 Interview Gauntlet</div><div class="card-desc">Five rounds, interview-hard: SI fundamentals, PI deep dive, high-speed &amp; modern standards, design scenarios, and rapid-fire numbers you should know.</div></a>
+    </div>
+
+    <hr>
+    <p style="color:var(--text-dim); font-size:.9em">Built July 2026. Grounded in the canonical texts (Bogatin, <i>Signal and Power Integrity — Simplified</i>; Smith &amp; Bogatin, <i>Principles of Power Integrity for PDN Design</i>; Johnson &amp; Graham, <i>High-Speed Digital Design</i>) and 2025–2026 industry state of the art. Interactive demos compute real physics — drag the sliders and watch the equations move.</p>
+
+  </div></main>
+</div>
+<script src="assets/course.js"></script>
+<script src="assets/course-map.js"></script>
+</body>
+</html>
